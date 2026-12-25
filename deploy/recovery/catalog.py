@@ -50,7 +50,15 @@ def snapshot(env):
         yield version, name, p
 
 
-def _headers(path, data, checkpoints):
+def _verified_json(path, expected=None):
+    """计算摘要和解析共用同一份字节，避免检查后重新打开文件。"""
+    raw = path.read_bytes()
+    checksum = hashlib.sha256(raw).hexdigest()
+    require(expected is None or checksum == expected, "恢复材料已变更")
+    return json.loads(raw.decode("utf-8-sig")), checksum
+
+
+def _headers(path, data, checkpoints, expected):
     """按文档和任务找回每份手册的主体信息，绝不从备份内容拼接文件路径。"""
     primary = path.parent.parent / "checkpoint.json"
     files = [primary]
@@ -65,7 +73,12 @@ def _headers(path, data, checkpoints):
     for file in files:
         require(file.resolve(strict=True) == file and file.is_relative_to(ROOT / "outputs"),
                 "断点路径异常")
-        state = read(file)["state"]
+        key_path = str(file.relative_to(ROOT))
+        if expected is not None and key_path not in expected:
+            require(file != primary, "缺少当前断点摘要")
+            continue
+        payload, checksum = _verified_json(file, expected[key_path] if expected is not None else None)
+        state = payload["state"]
         key = (state.get("item_document_id"), state.get("task_id"))
         if file == primary:
             identity = data["input_identity"]
@@ -75,10 +88,11 @@ def _headers(path, data, checkpoints):
         if key not in wanted:
             continue
         require(key not in result, "同一文档与任务有重复断点")
-        checkpoints.append(file)
+        checkpoints[key_path] = checksum
         result[key] = {k: v for k, v in state.items() if k.startswith("item_") or k in
                        {"file_title", "source_path", "task_id", "batch_document_key"}}
     require(set(result) == wanted, "缺少保留手册的来源断点")
+    require(expected is None or checkpoints == expected, "来源断点清单不一致")
     return result
 
 
@@ -99,12 +113,19 @@ def document_states(state):
     return list(groups.values())
 
 
-def load_state(version, name, path, *, checkpoints=None):
-    data = read(path)
+def load_state(version, name, path, *, metadata=None, expected=None):
+    if expected is not None:
+        require(expected["version"] == version and expected["backup"] == str(path.relative_to(ROOT))
+                and expected.get("sha256"), "备份版本或路径不一致")
+    data, checksum = _verified_json(path, expected["sha256"] if expected is not None else None)
+    checkpoints = {}
     if path.name == "union.json":
         require(data["import_version"] == version and data["chunks"] and
                 len(data["chunks"]) == len(data["records"]), "合并备份版本不一致")
-        headers = _headers(path, data, checkpoints if checkpoints is not None else [])
+        pinned = expected.get("checkpoints") if expected is not None else None
+        require(expected is None or (isinstance(pinned, dict) and pinned and all(pinned.values())),
+                "缺少断点摘要，请重新离线核对")
+        headers = _headers(path, data, checkpoints, pinned)
         for r, c in zip(data["records"], data["chunks"], strict=True):
             head = headers[(r["document_id"], r["task_id"])]
             require(r["metadata"]["import_version"] == version and
@@ -125,6 +146,8 @@ def load_state(version, name, path, *, checkpoints=None):
         require(doc["chunks"] and all(c.get("import_version") == version and
                 c["item_name"] == name and c["item_document_id"] == doc["item_document_id"]
                 and c["task_id"] == doc["task_id"] for c in doc["chunks"]), "切片归属不一致")
+    if metadata is not None:
+        metadata.update(sha256=checksum, checkpoints=checkpoints)
     return state
 
 
@@ -155,20 +178,20 @@ def audit(report=True):
     images, folders, documents = {}, set(), []
     print(f"[INFO] 只读核对 {len(rows)} 个有效版本", flush=True)
     for index, (version, name, path) in enumerate(rows, 1):
-        checkpoints = []
-        state = load_state(version, name, path, checkpoints=checkpoints)
+        metadata = {}
+        state = load_state(version, name, path, metadata=metadata)
         for doc in document_states(state):
             prepared = prepare_import_chunks(doc, settings)
             stats["chunks"] += len(prepared["records"])
             stats["documents"] += 1
-        for folder in {p.parent for p in checkpoints} or {path.parent.parent}:
+        for folder in sorted({(ROOT / p).parent for p in metadata["checkpoints"]} or {path.parent.parent}):
             folders.add(folder)
             found = collect_images(folder, env["MINIO_BUCKET"])
             require(all(images.get(k, v) == v for k, v in found.items()), "同名图片哈希冲突")
             images.update(found)
         stats[path.name] += 1
         documents.append({"version":version, "backup":str(path.relative_to(ROOT)),
-                          "sha256":digest(path), "chunks":len(state["chunks"])})
+                          **metadata, "chunks":len(state["chunks"])})
         if index % 5 == 0 or index == len(rows):
             print(f"[INFO] 版本 {index}/{len(rows)}，已校验 {stats['chunks']} 个切片", flush=True)
     local = {}

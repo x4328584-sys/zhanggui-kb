@@ -12,7 +12,7 @@ import re
 import tempfile
 import time
 
-from catalog import ROOT, PRIVATE, audit, digest, document_states, load_state, read, require, snapshot
+from catalog import ROOT, PRIVATE, audit, document_states, load_state, read, require, snapshot
 from client import folder, unpack
 from dotenv import dotenv_values
 from settings import client_config
@@ -56,8 +56,8 @@ def item_record(state):
 
 def checked_states(env, manifest, config):
     for (version, name, path), meta in zip(snapshot(env),manifest["documents"],strict=True):
-        require(meta["version"]==version and digest(path)==meta["sha256"],"备份已变更")
-        state=load_state(version,name,path)
+        require(isinstance(meta, dict), "无效的备份核对条目")
+        state=load_state(version, name, path, expected=meta)
         used=rewrite(state,manifest["images"],config["MINIO_PUBLIC_BASE_URL"])
         yield state, [item_record(doc) for doc in document_states(state)], used
 
@@ -136,6 +136,8 @@ def publish(old, manifest, config, directory, documents):
     from app.tool.manual_batch_publish import _read_records
     from kb.milvus_versions import version_filter
     from kb.milvus_versions import VersionRegistry
+    # 先复查所有商品，再允许任何目标集合、对象或恢复标记写入。
+    require(preflight(old, manifest, config) == documents, "预检文档集合变化")
     settings=load_item_config({**old,**config})
     cert=(directory/"server.crt").read_bytes()
     _,expected=unpack(directory,(directory/"receipt.txt").read_text())

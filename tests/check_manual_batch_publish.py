@@ -61,7 +61,7 @@ class PublisherTests(unittest.TestCase):
         result = module.publish_preserving_documents(state, self.config, folder, client=self.client)
         return result["milvus_import_result_path"]
 
-    def recovery(self, path):
+    def recovery(self, path, *, empty_entry=False):
         root = Path(self.temp.name)
         old = {"MILVUS_URI": self.config.milvus_uri, "MILVUS_VERSION_DB": self.config.milvus_version_db,
                "MILVUS_CHUNK_COLLECTION": self.config.milvus_chunk_collection,
@@ -76,6 +76,8 @@ class PublisherTests(unittest.TestCase):
         self.enterContext(patch("kb.import_process.item_services.load_item_config", return_value=settings_out))
         manifest = catalog.audit(report=False)
         ids = restore.preflight(old, manifest, config)
+        if empty_entry:
+            manifest["documents"][0] = None
         client = MemoryClient()
         client.rows = {}
         client.list_collections = lambda **kwargs: []
@@ -123,6 +125,34 @@ class PublisherTests(unittest.TestCase):
             version, backup = versions[0]
             rebuilt = catalog.load_state(version, "同一设备", Path(backup))
             self.assertEqual({s["task_id"] for s in catalog.document_states(rebuilt)}, tasks)
+
+    def test_preflight_material_must_still_match_before_writing(self):
+        for case in ("alias", "retained_vector", "union", "null", "unchanged"):
+            with self.subTest(case=case):
+                first = self.backup("A.pdf", "task-a-" + case)
+                path = self.backup("B.pdf", "task-b-" + case)
+                recover, items, client, config = self.recovery(path, empty_entry=case == "null")
+                if case == "unchanged":
+                    recover()
+                    self.assertEqual(len(items), 2)
+                    self.assertEqual(len(client.rows), 4)
+                    continue
+                if case == "union":
+                    path.write_bytes(path.read_bytes() + b" ")
+                elif case != "null":
+                    base = first if case == "retained_vector" else path
+                    cp = base.parent.parent / "checkpoint.json"
+                    payload = catalog.read(cp)
+                    if case == "alias":
+                        payload["state"]["item_aliases"] = ["changed"]
+                    else:
+                        payload["state"]["item_dense_vector"][:2] = [0., 1.]
+                    cp.write_text(json.dumps(payload), encoding="utf8")
+                with self.assertRaises(ValueError):
+                    recover()
+                self.assertFalse(items)
+                self.assertFalse(client.rows)
+                self.assertFalse(Path(config.milvus_version_db).exists())
 
     def test_refuse_mixed_document_sources(self):
         self.backup("A.pdf", "task-a")
