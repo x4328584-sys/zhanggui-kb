@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import mongomock
 from app.customer_memory import facts, lookup, review
-from app.customer_memory.store import Store
+from app.customer_memory.store import Conflict, Store
 from app.customer_memory.turn import handle
 from app.customer_memory.worker import Worker
 from app.query_process.dialogue.subjects import choose
@@ -116,6 +116,91 @@ class Office(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(self.store.records.find_one({"_id": rows[0]["_id"]})["status"], status)
                     self.assertTrue(self.store.active(OWNER, [rows[-1]["_id"]]))
                     self.assertTrue(self.store.active(OTHER, [other["_id"]]))
+
+    def queued(self, numbers):
+        ts = int((time.time()-60)*1000)
+        jobs = []
+        for seq, n in enumerate(numbers):
+            target = uuid4().hex
+            event = {"_id": target, "target": target, "scope": OWNER}
+            self.store.history.insert_many([
+                {"role":"user","session_id":"s","query_id":target,"ts":ts+seq*1000},
+                {"role":"assistant","session_id":"s","query_id":target,"memory_scope":OWNER,"memory_outbox":event}])
+            jobs.append((event, [("buying_pref", f"打印机预算{n}")]))
+        return jobs
+
+    def test_backlog_and_retraction(self):
+        for order in ((0,1,2), (2,1,0), (1,0,2), (0,1,0,2,1,2)):
+            with self.subTest(order=order):
+                self.store.records.delete_many({"scope":OWNER})
+                jobs = self.queued((2000,3000,4000,5000))
+                for i in order:
+                    self.store.commit(*jobs[i])
+                active = self.store.active(OWNER)
+                self.assertEqual([r["source"] for r in active], [jobs[2][0]["target"]])
+                self.store.retire(OWNER, active[0]["_id"])
+                reopened = Store(self.store.history)
+                for job in reversed(jobs):
+                    reopened.commit(*job)
+                self.assertFalse(reopened.active(OWNER))
+
+    def test_legacy_replaced_record_uses_successor_time(self):
+        jobs = self.queued((2000,3000,4000))
+        self.store.commit(*jobs[0])
+        self.store.commit(*jobs[1])
+        self.store.records.update_one({"status":"replaced"}, {"$unset":{"source_cutoff":""}})
+        Store(self.store.history).commit(*jobs[2])
+        self.assertEqual([r["source"] for r in self.store.active(OWNER)], [jobs[2][0]["target"]])
+
+    def test_maintenance_skips_invalid_batch(self):
+        for i in range(21):
+            row = self.store.build(OWNER, "buying_pref", "打印机预算2000", f"before-{i}")
+            nxt = self.store.build(OWNER, "buying_pref", "打印机预算3000", f"after-{i}")
+            row.update(status="replaced", successor=nxt, replaced_by=nxt["_id"] if i==20 else "wrong")
+            self.store.insert(row)
+        for _ in range(2):
+            self.store.maintain()
+        self.assertEqual([r["_id"] for r in self.store.active(OWNER)], [nxt["_id"]])
+        self.assertEqual(self.store.records.count_documents({"successor":{"$exists":True}}), 20)
+
+    def test_invalid_successor_fails_closed(self):
+        self.add("打印机预算6000", scope=OTHER)
+        for case in ("scope", "id", "missing"):
+            with self.subTest(case=case):
+                self.store.records.delete_many({"scope":OWNER})
+                jobs = self.queued((2000,3000,4000))
+                self.store.commit(*jobs[0])
+                self.store.commit(*jobs[1])
+                successor = self.store.records.find_one_and_delete({"scope":OWNER,"status":"active"})
+                if case == "scope":
+                    successor["scope"] = OTHER
+                if case == "id":
+                    successor["_id"] = "wrong"
+                change = {"$unset":{"source_cutoff":""}}
+                if case != "missing":
+                    change["$set"] = {"successor":successor}
+                self.store.records.update_one({"scope":OWNER,"status":"replaced"}, change)
+                before = list(self.store.records.find())
+                reopened = Store(self.store.history)
+                if case == "missing":
+                    reopened.commit(*jobs[2])
+                else:
+                    with self.assertRaises(Conflict):
+                        reopened.commit(*jobs[2])
+                    with self.assertRaises(Conflict):
+                        reopened.materialize(self.store.records.find_one({"scope":OWNER}))
+                self.assertEqual(list(self.store.records.find()), before)
+
+    def test_repeat_value_and_manual_correction(self):
+        jobs = self.queued((2000,3000,2000,5000))
+        for i in (0,2,1):
+            self.store.commit(*jobs[i])
+        active = self.store.active(OWNER)
+        self.assertEqual(len(active), 1)
+        self.assertEqual(set(active[0]["sources"]), {jobs[i][0]["target"] for i in (0,2)})
+        manual = self.store.edit(OWNER, active[0]["_id"], "打印机预算8000")
+        self.store.commit(*jobs[3])
+        self.assertEqual([r["_id"] for r in self.store.active(OWNER)], [manual["_id"]])
 
     def test_worker_replay(self):
         old=self.add("打印机预算2000",legacy=True)

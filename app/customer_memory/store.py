@@ -106,11 +106,15 @@ class Store(Queue):
 
     def materialize(self, record):
         next_row = record["successor"]
+        if (not isinstance(next_row, dict) or not record.get("scope")
+                or next_row.get("scope") != record["scope"] or not next_row.get("_id")
+                or next_row["_id"] != record.get("replaced_by") or next_row["_id"] == record["_id"]):
+            raise Conflict()
         self.insert(next_row)
         self.records.update_one({"_id": record["_id"], "replaced_by": next_row["_id"]},
                                 {"$unset": {"successor": ""}})
 
-    def retire(self, scope, doc, successor=None, *, expired=False):
+    def retire(self, scope, doc, successor=None, *, expired=False, automatic=False):
         change = {"status": "expired" if expired else "forgotten", "ended": time.time(),
                   "memory_outbox": event(scope, "delete", doc)}
         if successor:
@@ -118,12 +122,18 @@ class Store(Queue):
                 raise Conflict()
             change.update(status="replaced", successor=successor, replaced_by=successor["_id"])
         match = {"_id": doc, "scope": scope, "status": "active"}
+        if automatic:
+            # 记录实际停用时间，同时单独保存替换它的来源时间，防止积压任务被误挡。
+            cutoff = successor["created"]
+            change["source_cutoff"] = cutoff
+            match["created"] = {"$lt": cutoff}
+            match["$or"] = [{"source_version": {"$exists": False}}, {"source_version": {"$lt": cutoff}}]
         if expired:
             match["expires"] = {"$lte": time.time()}
         if not self.records.update_one(match, {"$set": change}).matched_count:
             raise Conflict()
         if successor:
-            self.materialize({"_id": doc, **change})
+            self.materialize({"_id": doc, "scope":scope, **change})
 
     def edit(self, scope, doc, text, source=None):
         rows = self.active(scope, [doc])
@@ -143,8 +153,18 @@ class Store(Queue):
         return new
 
     def maintain(self):
-        for row in self.records.find({"successor": {"$exists": True}}).limit(20):
-            self.materialize(row)
+        restored = skipped = 0
+        for row in self.records.find({"successor": {"$exists": True}}).batch_size(20):
+            try:
+                self.materialize(row)
+            except Conflict:
+                skipped += 1
+                continue
+            restored += 1
+            if restored == 20:
+                break
+        if skipped:
+            logger.warning("[memory.maintain] 后继校验失败 | 跳过=%d | 已恢复=%d", skipped, restored)
         for row in self.records.find({"status": "active", "expires": {"$lte": time.time()}}).limit(20):
             try:
                 self.retire(row["scope"], row["_id"], expired=True)
@@ -159,6 +179,25 @@ class Store(Queue):
             return None
         return self.history.find_one({"session_id": answer["session_id"], "query_id": job["target"],
                                       "role": "user"})
+
+    def _blocks_replay(self, match, created):
+        # 历史自动替换没有 source_cutoff，可从同一客户的后继版本取回来源时间。
+        fields = {"scope":1, "status":1, "source_cutoff":1, "replaced_by":1, "successor":1}
+        for prior in self.records.find({**match, "ended":{"$gte":created}}, fields):
+            if prior["status"] != "replaced":
+                return True
+            if prior.get("successor"):
+                self.materialize(prior)
+            cutoff = prior.get("source_cutoff")
+            if cutoff is None:
+                successor = self.records.find_one({"scope":match["scope"], "_id":prior.get("replaced_by")},
+                                                  {"created":1})
+                if not successor:
+                    return True
+                cutoff = successor["created"]
+            if cutoff >= created:
+                return True
+        return False
 
     def commit(self, job, facts):
         user = self.source(job)
@@ -177,21 +216,26 @@ class Store(Queue):
                                             "$or":[{"status":"active"}, {"ended":{"$gte":row["created"]}}]})
                 keys.append({"_id":{"$in":[r["_id"] for r in legacy if record_slot(r)==row["slot"]]}})
             match = {"scope": scope, "$or": keys}
-            if self.records.find_one({**match, "ended": {"$gte": row["created"]}}):
+            if self._blocks_replay(match, row["created"]):
+                logger.info("[memory.commit] 跳过失效来源")
                 continue
             old = list(self.records.find({**match, **alive(scope)}).limit(2))
             duplicate = next((r for r in old if r["fact_text"] == text), None)
             if duplicate:
-                self.records.update_one({"_id": duplicate["_id"]},
-                    {"$addToSet":{"sources":job["target"]}})
+                updated = self.records.update_one({"_id":duplicate["_id"], **alive(scope)}, {
+                    "$addToSet":{"sources":job["target"]},
+                    "$max":{"source_version":max(row["created"], duplicate["created"])}})
+                if not updated.matched_count:
+                    raise Conflict()
                 continue
-            if any(r["created"] >= row["created"] for r in old):
+            if any(r.get("source_version", r["created"]) >= row["created"] for r in old):
+                logger.info("[memory.commit] 跳过过时来源")
                 continue
             if len(old)>1 and row["slot"]:
                 logger.warning("[memory.commit] 同范围多条记录 | 跳过自动替换")
                 continue
             if len(old)==1 and row["slot"]:
-                self.retire(scope, old[0]["_id"], row)
+                self.retire(scope, old[0]["_id"], row, automatic=True)
             else:
                 self.insert(row)
 
