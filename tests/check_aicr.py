@@ -143,6 +143,41 @@ class ReviewTests(unittest.TestCase):
         f.write_text(change("ok.py", "a", "b") + incomplete, encoding="utf-8")
         self.assertEqual(review.prepare(self.root, patch=f).status(True), "部分审查")
 
+    def test_headers_without_hunks_require_empty_blobs_or_pure_mode_changes(self):
+        path = self.home / "header.patch"
+        header = "diff --git a/app/a.py b/app/a.py\n"
+        new = "new file mode 100644\n"
+        deleted = "deleted file mode 100644\n"
+        old_mode = "old mode 100644\nnew mode 100755\n"
+        complete = change("ok.py", "old", "new")
+        for fragment in (new, new + "index 0000000..b917a72\n", deleted + "index b917a72..0000000\n",
+                         new + "index 1234567..e69de29\n", new + "index 0000000..e69d\n",
+                         deleted + "index e69de29..1111111\n", deleted + "index e69d..0000000\n",
+                         "new mode 100755\n", old_mode + "index 1111111..2222222\n",
+                         new + "index 0000000..e69de29\n--- /dev/null\n"):
+            with self.subTest(fragment=fragment):
+                path.write_text(header + fragment, encoding="utf8")
+                packet = review.prepare(self.root, patch=path)
+                self.assertEqual(packet.omitted, {"incomplete_patch": 1})
+                self.assertFalse(packet.patches)
+                reviewer = Mock(return_value=[])
+                self.assertEqual(packet.dispatch(local=reviewer)[0], "未审查")
+                reviewer.assert_not_called()
+                path.write_text(complete + header + fragment, encoding="utf8")
+                packet = review.prepare(self.root, patch=path)
+                self.assertEqual(list(packet.patches), ["ok.py"])
+                self.assertTrue(packet.local_only)
+                self.assertEqual(packet.dispatch(local=reviewer)[0], "部分审查")
+        from hashlib import sha256
+        empty = sha256(b"blob 0\0").hexdigest()
+        for valid in (new + "index 0000000..e69de29\n", deleted + "index e69de29..0000000\n",
+                      new + f"index {'0' * 64}..{empty}\n", deleted + f"index {empty}..{'0' * 64}\n",
+                      old_mode, new + "index 0000000..b917a72\n--- /dev/null\n+++ b/app/a.py\n@@ -0,0 +1 @@\n+x\n"):
+            path.write_text(header + valid, encoding="utf8")
+            packet = review.prepare(self.root, patch=path)
+            self.assertEqual(packet.status(reviewed=True), "已审查")
+            self.assertEqual(list(packet.patches), ["app/a.py"])
+
     def test_worktree_and_staged(self):
         self.file("untracked.py", "pass\n")
         diff = change("kb/import_process/input.py", "1", "2")

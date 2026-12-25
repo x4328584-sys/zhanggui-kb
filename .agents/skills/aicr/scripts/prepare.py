@@ -4,7 +4,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
 import difflib
-from hashlib import sha256
+from hashlib import sha1, sha256
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -266,9 +266,27 @@ def complete_hunks(section):
             remaining[1] -= line[0] != "-"
             if min(remaining) < 0:
                 return False
-    return (remaining == [0, 0] or remaining is None and
-            bool(re.search(r"(?m)^(new file mode|deleted file mode|new mode) ", section))
-            and "\n--- " not in section)
+    if remaining is not None:
+        return remaining == [0, 0]
+
+    # 无正文的 Git 差异仅接受完整的权限变化，或索引明确指向空文件的新增/删除。
+    metadata = section.splitlines()[1:]
+    if len(metadata) != 2:
+        return False
+    mode, index = metadata
+    if (mode, index) in {("old mode 100644", "new mode 100755"),
+                         ("old mode 100755", "new mode 100644")}:
+        return True
+    change = re.fullmatch(r"(new|deleted) file mode 100(?:644|755)", mode)
+    ids = re.fullmatch(r"index ([0-9a-f]{4,64})\.\.([0-9a-f]{4,64})", index)
+    if not change or not ids:
+        return False
+    absent, blob = ids.groups() if change[1] == "new" else ids.groups()[::-1]
+    if absent.strip("0") or len(blob) < len(absent):
+        return False
+    empty = b"blob 0\0"
+    return (sha1(empty, usedforsecurity=False).hexdigest().startswith(blob)
+            or sha256(empty).hexdigest().startswith(blob))
 
 
 def parse_git(packet, patch):
