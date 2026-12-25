@@ -9,3 +9,5 @@
 日志：log_step 记录开始、结束、耗时及失败类型/位置；DEBUG 记录更新方向数、总方向数、命中总数，不打印方向文本、query、正文或完整状态。
 
 验证：tests/check_retrieval_state.py 检查真实并行图合并、不同方向交换顺序结果一致、重复合并不累加、零命中替换、深拷贝隔离以及非法更新拒绝。无外部 API 调用。
+
+[Web 节点](379_node_web_search_mcp_真实节点主流程.md)在有搜索词的同状态重试中，用空切片覆盖零命中、失败或缺失配置时的旧网页，两个兼容字段同步清空。验证命令为 `.venv/Scripts/python.exe -X utf8 tests/run_offline_checks.py --only check_web_search_mcp.py`，使用合成命中，保留并行向量方向的结果。

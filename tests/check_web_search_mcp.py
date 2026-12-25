@@ -300,6 +300,31 @@ async def check_node_success_and_merge():
 
 
 async def check_empty_skip_and_failure():
+    from state import merge_retrieval_results
+    from app.query_process.agent.nodes.node_rerank import merge_documents
+
+    initial = state()
+    with patch.object(NODE, "load_web_search_config", return_value=CONFIG), \
+         patch.object(NODE, "search_web_mcp", new=AsyncMock(return_value=HELPER.normalize_web_results(result()))):
+        first = await invoke_unchanged(initial)
+    previous = {**initial, **first, "retrieval_results": merge_retrieval_results(
+        initial["retrieval_results"], first["retrieval_results"])}
+    CHECK.assertEqual(len(merge_documents(previous)), 1)
+
+    async def retry(status, code=None):
+        update = await invoke_unchanged(previous)
+        CHECK.assertEqual(set(update), {"retrieval_results", "web_chunks", "web_search_docs", "query_node_trace"})
+        CHECK.assertEqual(set(update["retrieval_results"]), {"web_search"})
+        CHECK.assertEqual(update["query_node_trace"], ["node_web_search_mcp"])
+        CHECK.assertEqual(update["web_chunks"], [])
+        CHECK.assertEqual(update["web_search_docs"], [])
+        branches = merge_retrieval_results(previous["retrieval_results"], update["retrieval_results"])
+        CHECK.assertEqual(branches["question_vector"], initial["retrieval_results"]["question_vector"])
+        branch = branches["web_search"]
+        CHECK.assertEqual((branch["status"], branch.get("error_code"), branch["chunks"]), (status, code, []))
+        CHECK.assertEqual(merge_documents({**previous, **update, "retrieval_results": branches}), [])
+        CHECK.assertEqual(len(merge_documents(previous)), 1)
+
     for current in ({"original_question": QUERY}, {"rewritten_question": QUERY},
                     state(rewritten_query=""), state(rewritten_query=" \n ")):
         with patch.object(NODE, "load_web_search_config") as load, \
@@ -319,14 +344,17 @@ async def check_empty_skip_and_failure():
             search.assert_not_awaited()
     with patch.object(NODE, "load_web_search_config", return_value=replace(CONFIG, api_key="")), \
          patch.object(NODE, "search_web_mcp", new=AsyncMock()) as search:
-        CHECK.assertEqual(await invoke_unchanged(state()), {})
+        await retry("skipped", "MISSING_CONFIG")
         search.assert_not_awaited()
     for return_value, failure in (([], None), (None, RuntimeError(PRIVATE + "_response"))):
         with patch.object(NODE, "load_web_search_config", return_value=CONFIG), \
              patch.object(NODE, "search_web_mcp", new=AsyncMock(return_value=return_value, side_effect=failure)):
-            CHECK.assertEqual(await invoke_unchanged(state()), {})
+            if failure:
+                await retry("failed", "SEARCH_FAILED")
+            else:
+                await retry("complete")
     with patch.object(NODE, "load_web_search_config", side_effect=ValueError(PRIVATE + "_config")):
-        CHECK.assertEqual(await invoke_unchanged(state()), {})
+        await retry("failed", "CONFIG_FAILED")
     with patch.object(NODE, "load_web_search_config", return_value=CONFIG), \
          patch.object(NODE, "search_web_mcp", new=AsyncMock(side_effect=asyncio.CancelledError)):
         with CHECK.assertRaises(asyncio.CancelledError):
@@ -376,7 +404,7 @@ def main():
               ("MCP握手、工具发现、schema校验、只发送query及资源关闭", check_mcp_protocol_contract),
               ("有界重试、认证不重试、总超时与取消清理", check_retries_deadline_and_cancel),
               ("异步兼容入口、web_search_docs及真实LangGraph局部合并", check_node_success_and_merge),
-              ("无问题/空结果/失败返回空更新、stub禁外调、取消透传与同步保护", check_empty_skip_and_failure),
+              ("无问题跳过，重试零命中、缺配置与失败清空旧证据、stub禁外调、取消透传与同步保护", check_empty_skip_and_failure),
               ("节点进度日志完整且正文、密钥与异常URL不进入日志", check_safe_logs))
     check_sync_entry()
     print("PASS: 普通同步脚本入口真实运行异步节点并返回搜索结果")

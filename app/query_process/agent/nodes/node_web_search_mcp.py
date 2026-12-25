@@ -41,7 +41,7 @@ async def node_web_search_mcp(state: WorkflowState) -> dict:
         config = load_web_search_config()
         if not config.api_key:
             logger.warning("[%s] 未配置搜索密钥 | 结果数=0", NODE_NAME)
-            return {}
+            return update("skipped", code="MISSING_CONFIG")
         stage = "search"
         chunks = await search_web_mcp(query, config)
     except asyncio.CancelledError:
@@ -53,10 +53,10 @@ async def node_web_search_mcp(state: WorkflowState) -> dict:
                                 for frame in traceback.extract_tb(error.__traceback__))
         logger.error("[%s] 搜索分支失败 | 阶段=%s | 异常类型=%s | 位置=%s | 结果数=0",
                      NODE_NAME, stage, type(error).__name__, positions)
-        return {}
+        return update("failed", code="CONFIG_FAILED" if stage == "config" else "SEARCH_FAILED")
     if not chunks:
-        logger.info("[%s] 无有效搜索结果 | 返回空更新 | 结果数=0", NODE_NAME)
-        return {}
+        logger.info("[%s] 无有效搜索结果 | 清空本方向命中 | 结果数=0", NODE_NAME)
+        return update("complete")
     logger.info("[%s] 搜索完成 | 结果数=%d | 输出=web_search_docs,web_chunks,retrieval_results.web_search | 耗时=%.2fs",
                 NODE_NAME, len(chunks), time.monotonic() - started)
     return update("complete", chunks)
