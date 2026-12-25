@@ -160,8 +160,10 @@ async def handle(state, memory, dialogue):
             snap["confirmed_entities"] = []
         if (re.search("忘|删除|删掉|删了|清除|移除|改成|改为|更正", first)
                 or slot("usage_env", first) or budget_update(first)):
-            rows = await asyncio.to_thread(store.active, scope)
+            rows = await asyncio.to_thread(store.mutation_candidates, scope)
             action = mutation(first, rows)
+            logger.info("[memory.turn] 管理指令匹配 | 有效记录=%d | 可选项=%d",
+                        len(rows), len(action[1]) if action else 0)
             if action:
                 ticket, hits = action
                 snap["version"] = 2

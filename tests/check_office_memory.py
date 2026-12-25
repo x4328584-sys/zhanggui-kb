@@ -91,6 +91,32 @@ class Office(unittest.IsolatedAsyncioTestCase):
         self.assertIn("已更正",(await self.turn(f"第{i}条",snap))["answer"])
         self.assertEqual({x["fact_text"] for x in self.store.active(OWNER)},{first["fact_text"],"打印机预算5000"})
 
+    async def test_mutations_check_whole_customer_before_limiting_choices(self):
+        other = self.add("电脑预算7000", scope=OTHER)
+        for count in (99, 100, 101, 350):
+            for command in ("预算改为5000", "忘记预算"):
+                with self.subTest(count=count, command=command):
+                    self.store.records.delete_many({"scope": OWNER})
+                    rows = []
+                    for i in range(count):
+                        fact = ("电脑预算7000" if i == 0 else "打印机预算3000"
+                                if i == count-1 else f"我家客厅面积{i+10}平米")
+                        kind = "buying_pref" if i in (0, count-1) else "usage_env"
+                        rows.append(self.store.build(OWNER, kind, fact, str(i), time.time()-500+i))
+                    self.store.records.insert_many(rows)
+                    answer = await self.turn(command)
+                    self.assertEqual(answer["intent_status"], "needs_clarification")
+                    snap = answer["dialogue_state"]
+                    ids = snap["pending"]["ids"]
+                    self.assertEqual(set(ids), {rows[0]["_id"], rows[-1]["_id"]})
+                    self.assertEqual(self.store.records.count_documents({"scope":OWNER, "status":"active"}), count)
+                    self.assertFalse(self.store.records.find_one({"memory_outbox.operation":"delete"}))
+                    await self.turn(f"第{ids.index(rows[0]['_id'])+1}条", snap)
+                    status = "forgotten" if command == "忘记预算" else "replaced"
+                    self.assertEqual(self.store.records.find_one({"_id": rows[0]["_id"]})["status"], status)
+                    self.assertTrue(self.store.active(OWNER, [rows[-1]["_id"]]))
+                    self.assertTrue(self.store.active(OTHER, [other["_id"]]))
+
     def test_worker_replay(self):
         old=self.add("打印机预算2000",legacy=True)
         ts=int((time.time()+1)*1000)

@@ -85,6 +85,11 @@ class Store(Queue):
             rows.sort(key=lambda r: ids.index(r["_id"]))
         return rows
 
+    def mutation_candidates(self, scope):
+        """更正和遗忘在当前客户的全部有效记录内消歧，排除任务和历史元数据。"""
+        fields = {"_id": 1, "category": 1, "fact_text": 1, "slot": 1}
+        return list(self.records.find(alive(scope), fields).sort([("created", -1), ("_id", -1)]))
+
     def build(self, scope, cat, text, source, created=None):
         if not valid(text, cat):
             raise ValueError("只接受一条有效的客户自述")
