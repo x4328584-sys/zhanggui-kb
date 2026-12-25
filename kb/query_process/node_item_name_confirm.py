@@ -20,8 +20,10 @@ def manual_scope(query, pending=None):
         if action.get("intent") in ("select", "resume"):
             query = pending["question"]
     text = re.sub(r"\s+", "", query)
-    if re.search(r"(?:不要|别|禁止|无需|不用)(?:再)?(?:联网|上网|查网|搜网)|"
-                 r"(?:只|仅)(?:能|允许|需要)?(?:根据|按|看|用|依据|查|参考|从|使用).{0,12}(?:说明书|手册|知识库)", text):
+    if re.search(r"(?:不要|别|禁止|无需|不用|不许|不允许)(?:再)?(?:联网|上网|查网|搜网|"
+                 r"(?:使用|访问|查询|搜索|参考|检索)(?:外网|互联网|网络|网页|网上|官网))|"
+                 r"(?:只|仅)(?:能|允许|需要)?(?:限于?|根据|按|看|用|依据|查|参考|从|使用).{0,12}"
+                 r"(?:说明书|手册|知识库|本地)", text):
         return "local_only"
     if re.search(r"(?:联网|上网|网上|全网|官网|网页|在线)(?:再|帮我|也|去|进行)?(?:搜|查|找|核实|确认|核对|检索)|"
                  r"(?:搜|查|找|结合|参考|对照|比较|对比|核对).{0,6}(?:官网|网页|网上|全网)|"
@@ -87,12 +89,15 @@ async def node_item_name_confirm(state: WorkflowState,
         updates["query_node_trace"] = ["node_item_name_confirm"]
     context = runtime.context if runtime is not None else None
     reason = ""
-    if (mode == "live" and not updates.get("answer")
-            and getattr(current_query_tuning(), "retrieval32", False)):
+    if mode == "live" and not updates.get("answer"):
         pending = (state.get("dialogue_state") or {}).get("pending")
         reason = manual_scope(query, pending)
+        # 用户明示的禁网约束与模型参数组无关。普通手册偏好仍由参数组控制。
+        tuning = current_query_tuning()
+        if reason != "local_only" and not getattr(tuning, "retrieval32", False):
+            reason = ""
         if (not reason and getattr(context, "allow_web_search", True)
-                and getattr(current_query_tuning(), "manual_first", False)):
+                and getattr(tuning, "manual_first", False)):
             from app.query_process.latency import manual_only, record
             original = query
             if pending and pending.get("pending_type") != "memory" and (

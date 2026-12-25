@@ -132,6 +132,45 @@ def check_malformed_responses():
             HELPER.normalize_web_results(reply)
 
 
+async def check_explicit_offline_at_tool(http, session, transport):
+    """只替换传输与 MCP 会话，经过真实确认、方向裁剪和搜索适配器。"""
+    from app.query_process.tuning import PROFILES, use_query_profile
+    from app.query_process.query_execution import build_subquery_state
+    from kb.query_process.node_item_name_confirm import node_item_name_confirm
+
+    async def count(profile, question, allowed, *, sub=False):
+        session.call_tool.reset_mock()
+        ctx = SimpleNamespace(context=SimpleNamespace(history_store=None, allow_web_search=allowed))
+        plan = {"enabled_directions":["question_vector","web_search"], "branch_top_k":8}
+        reply = dict(intent_status="clear", item_names=["甲"], retrieval_plan=plan)
+        with use_query_profile(profile), patch(
+                "kb.query_process.node_item_name_confirm.process_dialogue_turn", new=AsyncMock(return_value=reply)), \
+                patch.object(NODE, "load_web_search_config", return_value=CONFIG), \
+                patch.object(HELPER.httpx, "AsyncClient", return_value=http) as connect, \
+                patch.object(HELPER, "streamable_http_client", side_effect=transport), \
+                patch.object(HELPER, "ClientSession", return_value=session):
+            raw = state(original_question=question, rewritten_query="设备怎样设置")
+            updates = await node_item_name_confirm(raw, ctx)
+            query = {**raw, **updates}
+            if sub:
+                query = build_subquery_state(query, dict(id="q1", use_hyde=False, use_web=True,
+                                                        item_names=["甲"]), "重写后的子问题")
+            await invoke_unchanged(query)
+            CHECK.assertIn("web_search", plan["enabled_directions"])
+            return connect.call_count, session.call_tool.await_count
+
+    denied = "设备怎样设置？不要联网查"
+    observed = {p: await count(p, denied, True) for p in PROFILES}
+    CHECK.assertEqual(await count("baseline", "请联网查设备设置", True), (1, 1))
+    CHECK.assertEqual(await count("baseline", "请联网查设备设置", False), (0, 0))
+    CHECK.assertTrue(all(pair == (0, 0) for pair in observed.values()))
+    for profile in PROFILES:
+        CHECK.assertEqual(await count(profile, "仅查本地知识库，设备怎样设置", True, sub=True), (0, 0))
+        CHECK.assertEqual(await count(profile, "仅限本地，设备怎样设置", True), (0, 0))
+    for command in ("禁止访问外网", "不要搜索网页", "只查本地"):
+        CHECK.assertEqual(await count("baseline", command + "，设备怎样设置", True), (0, 0))
+
+
 async def check_mcp_protocol_contract():
     http = MagicMock()
     http.__aenter__ = AsyncMock(return_value=http)
@@ -172,6 +211,8 @@ async def check_mcp_protocol_contract():
     http.__aexit__.assert_awaited_once()
     session.__aexit__.assert_awaited_once()
     CHECK.assertEqual(closed, [True])
+
+    await check_explicit_offline_at_tool(http, session, transport)
 
     for tools in ([], [SimpleNamespace(name="unexpected", inputSchema=schema)],
                   [SimpleNamespace(name="search_pro", inputSchema={"$ref": "https://example.com/schema"})]):
