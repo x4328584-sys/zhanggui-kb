@@ -6,6 +6,7 @@ import math
 import shutil
 import subprocess
 import tempfile
+import time
 import uuid
 
 from state import WorkflowState, validate_task_id
@@ -121,23 +122,34 @@ def parse_pdf(
         executable, "parse", str(source),
         "-o", str(markdown_path), "--tier", tier, "--pages", "all",
     ]
+    logger.info("[parse_pdf] 启动本地引擎 | 引擎日志=%s", log_path)
+    started = time.monotonic()
+    stage, code = "start_failed", "none"
     try:
-        logger.info("[parse_pdf] 启动本地引擎 | 引擎日志=%s", log_path)
-        with log_path.open("wb") as log:
-            subprocess.run(
-                command,
-                check=True,
-                timeout=timeout_seconds,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
-    except subprocess.TimeoutExpired as exc:
-        raise RuntimeError(f"PDF 解析超过 {timeout_seconds} 秒，日志：{log_path}") from exc
+        subprocess.run(
+            command,
+            check=True,
+            timeout=timeout_seconds,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        stage, code = "complete", 0
+    except subprocess.TimeoutExpired:
+        stage = "timeout"
+        raise RuntimeError(f"PDF 解析超过 {timeout_seconds} 秒，日志：{log_path}") from None
     except subprocess.CalledProcessError as exc:
-        raise RuntimeError(f"MinerU 解析失败（退出码 {exc.returncode}），日志：{log_path}") from exc
-    except OSError as exc:
-        raise RuntimeError(f"无法启动 MinerU：{exc}；日志：{log_path}") from exc
+        stage, code = "failed", exc.returncode
+        raise RuntimeError(f"MinerU 解析失败（退出码 {code}），日志：{log_path}") from None
+    except OSError:
+        raise RuntimeError(f"无法启动 MinerU，日志：{log_path}") from None
+    finally:
+        elapsed = int((time.monotonic() - started) * 1000)
+        try:
+            log_path.write_text(f"stage={stage} exit_code={code} elapsed_ms={elapsed}\n", encoding="utf8")
+        except OSError as exc:
+            logger.warning("[parse_pdf] 引擎摘要写入失败 | 类型=%s | 位置=nodes.py:%d",
+                           type(exc).__name__, exc.__traceback__.tb_lineno)
 
     if not markdown_path.is_file():
         raise RuntimeError(f"MinerU 未生成预期的 document.md，日志：{log_path}")

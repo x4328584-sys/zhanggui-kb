@@ -13,6 +13,16 @@ from nodes import dispatch_task, parse_pdf, read_markdown
 from workflow import run_initial_nodes
 
 
+real_run = subprocess.run
+
+
+def emit_markers(**kwargs):
+    check.assertEqual(kwargs.get("stdout"), subprocess.DEVNULL)
+    check.assertEqual(kwargs.get("stderr"), subprocess.DEVNULL)
+    return real_run([sys.executable, "-c",
+                     "import sys;print('SYNTH_OUT');print('SYNTH_ERR',file=sys.stderr)"], **kwargs)
+
+
 def fake_mineru(command, **kwargs):
     """测试专用：核对完整文档转换参数，并生成可预测的 Markdown 产物。"""
     assert command[1] == "parse"
@@ -22,7 +32,7 @@ def fake_mineru(command, **kwargs):
     assert kwargs["timeout"] == 42
     output = Path(command[command.index("-o") + 1])
     output.write_text("# 测试标题\n\n| 项目 | 值 |\n| --- | --- |\n| A | 1 |\n", encoding="utf-8")
-    kwargs["stdout"].write(b"simulated engine only\n")
+    emit_markers(**kwargs)
     return subprocess.CompletedProcess(command, 0)
 
 
@@ -96,18 +106,40 @@ with tempfile.TemporaryDirectory(prefix="zhanggui_tests_") as temporary:
     check.assertEqual(first["asset_base_dir"], first["markdown_path"].parent)
     check.assertNotEqual(first["markdown_path"], second["markdown_path"])
     check.assertTrue(first["markdown_path"].is_file())
-    check.assertIn("simulated", (first["asset_base_dir"] / "mineru.log").read_text())
+    for parsed in (first, second):
+        summary = (parsed["asset_base_dir"] / "mineru.log").read_text(encoding="utf8")
+        check.assertNotIn("SYNTH_", summary)
+        check.assertRegex(summary, r"^stage=complete exit_code=0 elapsed_ms=\d+\n$")
     passed.append("PDF调用参数/全文页码/返回正文/保留日志/重复运行隔离")
 
     with patch("nodes.shutil.which", return_value="mock-mineru-kit"):
         for error, message in [
             (subprocess.TimeoutExpired("mineru-kit", 42), "解析超过"),
             (subprocess.CalledProcessError(7, "mineru-kit"), "退出码 7"),
-            (OSError("launch failed"), "无法启动"),
+            (OSError("SYNTH_OS"), "无法启动"),
         ]:
-            with patch("nodes.subprocess.run", side_effect=error):
-                with check.assertRaisesRegex(RuntimeError, message):
-                    parse_pdf(WorkflowState(source_path=pdf), root / "failures")
+            def failing(command, **kwargs):
+                emit_markers(**kwargs)
+                raise error
+            target = root / "failures" / type(error).__name__
+            with patch("nodes.subprocess.run", side_effect=failing):
+                with check.assertRaisesRegex(RuntimeError, message) as caught:
+                    parse_pdf(WorkflowState(source_path=pdf), target)
+            check.assertNotIn("SYNTH_", str(caught.exception))
+            log, = target.rglob("mineru.log")
+            summary = log.read_text(encoding="utf8")
+            check.assertNotIn("SYNTH_", summary)
+            stage, code = {subprocess.TimeoutExpired: ("timeout", "none"),
+                           subprocess.CalledProcessError: ("failed", "7"),
+                           OSError: ("start_failed", "none")}[type(error)]
+            check.assertRegex(summary, rf"^stage={stage} exit_code={code} elapsed_ms=\d+\n$")
+        with patch("nodes.subprocess.run", side_effect=subprocess.CalledProcessError(7, "mineru-kit")), \
+             patch.object(Path, "write_text", side_effect=OSError("SYNTH_WRITE")), \
+             check.assertLogs("zhanggui", level="WARNING") as logs:
+            with check.assertRaisesRegex(RuntimeError, "退出码 7") as caught:
+                parse_pdf(WorkflowState(source_path=pdf), root / "write-failure")
+        check.assertNotIn("SYNTH_", str(caught.exception) + str(logs.output))
+        check.assertIn("OSError", str(logs.output))
         with patch("nodes.subprocess.run", return_value=subprocess.CompletedProcess([], 0)):
             with check.assertRaisesRegex(RuntimeError, "未生成"):
                 parse_pdf(WorkflowState(source_path=pdf), root / "missing_output")
