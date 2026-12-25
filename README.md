@@ -1,5 +1,21 @@
 # 掌柜智库：任务分发与 PDF 结构化解析
 
+## 本地检查与独立自审
+
+在项目根目录运行。默认执行所有已批准的离线脚本。日常可选核心组或单个脚本。
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 tests/run_offline_checks.py
+.\.venv\Scripts\python.exe -X utf8 tests/run_offline_checks.py --group core
+.\.venv\Scripts\python.exe -X utf8 tests/run_offline_checks.py --only check_state.py
+```
+
+报告在 `outputs/offline_checks/<运行编号>/report.json`。退出码 `0` 表示本次选中项全部通过，`1` 表示脚本失败，`2` 表示清单、选择或运行器错误。已有项目环境缺少内存 MongoDB 替身时，先按 [离线门禁](docs/离线门禁.md) 补装测试依赖。另见 [分类与验收](docs/离线检查分类与验收.md) 和 [故障定位](docs/离线门禁故障定位.md)。
+
+在交付前调用 [AICR](.agents/skills/aicr/SKILL.md) 做独立自审。`.venv/Scripts/python.exe -X utf8 .agents/skills/aicr/scripts/prepare.py` 只准备本地材料，后续由独立 Agent 按 [自审与快照说明](docs/AICR与快照.md) 执行审查。门禁与审查分别报告。
+
+## 业务入口
+
 [客户记忆 V2 启动、服务检查和验证](docs/customer_memory_v2.md) · [共享推理接口](docs/customer_memory_tei.md) · [客户记忆工作流](docs/customer_memory_turn.md)
 
 [P33 正式验收报告](outputs/retrieval_eval/p33_acceptance/P33正式验收报告.md) · [正式验收方法](docs/P33正式验收方法.md) · [性能开发对照](outputs/retrieval_eval/p33_perf/P33性能与盲测准备.md) · [按需检索与主体确认](docs/P33按需检索和主体确认.md) · [独立盲测集](docs/P33独立盲测集.md) · [复现与预登记](docs/P33性能对照方法.md)

@@ -1,0 +1,112 @@
+"""合成差异与模型替身。无 Git 进程、无远端请求。"""
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".agents/skills/aicr/scripts"))
+import prepare as review
+
+
+def change(name, old, new):
+    return (f"diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n"
+            f"@@ -1 +1 @@\n-{old}\n+{new}\n")
+
+
+class ReviewTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name).resolve()
+        self.root = self.home / "project"
+        self.root.mkdir()
+        self.file("AGENTS.md", "root")
+        self.file("kb/query_process/AGENTS.md", "branches")
+        self.file("app/AGENTS.md", "app")
+        self.before = self.home / "before"
+
+    def file(self, name, content):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        return path
+
+    def test_snapshot(self):
+        self.file("state.py", "old\n")
+        self.file("app/deleted.py", "deleted")
+        self.file("outputs/ignore.py", "local")
+        review.save_snapshot(self.root, self.before)
+        self.assertFalse((self.before / "outputs").exists())
+        self.assertEqual(review.prepare(self.root, before=self.before).status(), "无可审查变更")
+        self.file("state.py", "new\n")
+        self.file("new.py", "")
+        (self.root / "app/deleted.py").unlink()
+        packet = review.prepare(self.root, before=self.before)
+        self.assertEqual(set(packet.patches), {"state.py", "app/deleted.py", "new.py"})
+        self.assertIn("-old", packet.patches["state.py"])
+        self.assertIn("+new", packet.patches["state.py"])
+        self.assertEqual(set(packet.rules), {"AGENTS.md", "app/AGENTS.md", "kb/query_process/AGENTS.md"})
+        self.assertEqual(packet.status(), "未审查")
+        self.assertEqual(packet.dispatch(authorized=Mock(return_value=[]))[0], "已审查")
+        (self.before / "state.py").write_text("other", encoding="utf-8")
+        self.assertEqual(review.prepare(self.root, before=self.before).status(True), "部分审查")
+
+    def test_modes_and_masking(self):
+        marker = "synthetic-sensitive-" + "value"
+        raw = change("app/example.py", "password = '" + marker + "'", "logger.info(state)")
+        self.file("app/AGENTS.md", "Bearer " + marker)
+        f = self.home / "review.diff"
+        f.write_text(raw, encoding="utf-8")
+        packet = review.prepare(self.root, patch=f)
+        self.assertTrue(packet.local_only)
+        self.assertNotIn(marker, str((packet.rules, packet.patches)))
+        cloud = Mock()
+        self.assertEqual(packet.dispatch(authorized=cloud)[0], "未审查")
+        self.assertEqual(packet.dispatch(local=Mock(return_value=[]), authorized=cloud)[0], "部分审查")
+        f.write_text(change("state.py", "old", "new"), encoding="utf-8")
+        packet = review.prepare(self.root, patch=f, offline=True)
+        self.assertEqual(packet.dispatch(authorized=cloud)[0], "未审查")
+        cloud.assert_not_called()
+        self.assertEqual(packet.dispatch(local=Mock(return_value=[]))[0], "已审查")
+        self.file("app/code.py", "password = '" + marker + "'")
+        review.save_snapshot(self.root, self.before)
+        self.assertNotIn(marker, (self.before / "app/code.py").read_text(encoding="utf-8"))
+        self.assertEqual(review.prepare(self.root, before=self.before).status(), "无可审查变更")
+
+    def test_missing_empty_truncated(self):
+        self.assertEqual(review.prepare(self.root, before=self.home / "absent").status(), "未审查")
+        with patch.object(review, "git", side_effect=OSError()):
+            self.assertEqual(review.prepare(self.root).status(), "未审查")
+        f = self.home / "input.patch"
+        f.write_text("", encoding="utf-8")
+        self.assertEqual(review.prepare(self.root, patch=f).status(), "无可审查变更")
+        incomplete = change("broken.py", "x", "y").split("+y")[0]
+        f.write_text(incomplete, encoding="utf-8")
+        self.assertEqual(review.prepare(self.root, patch=f).status(True), "未审查")
+        f.write_text(change("ok.py", "a", "b") + incomplete, encoding="utf-8")
+        self.assertEqual(review.prepare(self.root, patch=f).status(True), "部分审查")
+
+    def test_worktree_and_staged(self):
+        self.file("untracked.py", "pass\n")
+        diff = change("kb/import_process/input.py", "1", "2")
+        with patch.object(review, "git", side_effect=["", "abc", diff, "untracked.py\0"]):
+            pkt = review.prepare(self.root)
+        self.assertIn("untracked.py", pkt.patches)
+        self.assertEqual(list(pkt.rules), ["AGENTS.md"])
+        self.assertFalse(pkt.local_only)
+        cloud = Mock(return_value=[])
+        self.assertEqual(pkt.dispatch(authorized=cloud)[0], "已审查")
+        cloud.assert_called_once_with(pkt.rules, pkt.patches)
+        with patch.object(review, "git", side_effect=["", "abc", diff]) as git:
+            pkt = review.prepare(self.root, staged=True)
+            self.assertIn("--cached", git.call_args.args)
+            self.assertNotIn("untracked.py", pkt.patches)
+        with patch.object(review, "git", side_effect=["", "abc", "", ".env\0secret.key\0"]):
+            pkt = review.prepare(self.root)
+        self.assertEqual(pkt.status(True), "未审查")
+        self.assertFalse(pkt.patches)
+
+
+if __name__ == "__main__":
+    unittest.main()

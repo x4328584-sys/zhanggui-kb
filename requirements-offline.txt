@@ -1,0 +1,2 @@
+# Test-only supplement for the existing project environment.
+mongomock==4.3.0
