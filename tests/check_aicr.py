@@ -23,7 +23,9 @@ class ReviewTests(unittest.TestCase):
         self.root.mkdir()
         self.file("AGENTS.md", "root")
         self.file("kb/query_process/AGENTS.md", "branches")
+        self.file("kb/import_process/AGENTS.md", "publication")
         self.file("app/AGENTS.md", "app")
+        self.file("deploy/AGENTS.md", "deployment")
         self.before = self.home / "before"
 
     def file(self, name, content):
@@ -31,6 +33,60 @@ class ReviewTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
         return path
+
+    def test_module_rules_for_single_file_patches(self):
+        cases = {
+            "kb/import_process/chunk_storage.py": {"publication"},
+            "kb/milvus_client.py": {"publication"},
+            "kb/milvus_versions.py": {"publication"},
+            "kb/milvus_filters.py": {"publication"},
+            "reimport_chunks.py": {"publication"},
+            "app/tool/manual_batch_publish.py": {"app", "publication"},
+            "image_processing.py": {"publication", "deployment"},
+            "app/customer_memory/store.py": {"app"},
+            "kb/history.py": {"app"},
+            "kb/web/query_history.py": {"app"},
+            "kb/web/query.html": {"app", "deployment"},
+            "utils/mongo_history_utils.py": {"app"},
+            "app/query_process/agent/prompts/answer.py": {"app"},
+            "app/recommendation/cards.py": {"app", "publication"},
+            "deploy/recovery/restore.py": {"deployment", "publication"},
+            "utils/image_url_utils.py": {"deployment"},
+            "app/query_process/agent/nodes/node_answer_output.py": {"app", "deployment"},
+            "app/query_process/api/query_service.py": {"app", "deployment"},
+            "kb/web/file_import_service.py": {"app", "publication"},
+            "kb/query_process/node_item_name_confirm.py": {"branches", "app"},
+            "state.py": {"branches"},
+            "kb/eval/milvus_client.py": set(),
+            "other/kb/milvus_client.py": set(),
+            "other/image_processing.py": set(),
+        }
+        f = self.home / "review.diff"
+        for path, expected in cases.items():
+            with self.subTest(path=path):
+                f.write_text(change(path, "old", "new"), encoding="utf-8")
+                packet = review.prepare(self.root, patch=f)
+                self.assertEqual(list(packet.patches), [path])
+                self.assertEqual(set(packet.rules.values()), {"root"} | expected)
+                self.assertEqual(packet.status(reviewed=True), "已审查")
+
+    def test_cross_rules_union_and_missing_rule(self):
+        self.file("kb/milvus_versions.py", "before\n")
+        review.save_snapshot(self.root, self.before)
+        (self.root / "kb/milvus_versions.py").unlink()
+        self.file("app/tool/import_manuals_batch.py", "updated\n")
+        self.file("utils/image_url_utils.py", "retrieval_results\n")
+        packet = review.prepare(self.root, before=self.before)
+        self.assertEqual(list(packet.rules), [
+            "AGENTS.md", "app/AGENTS.md", "deploy/AGENTS.md",
+            "kb/import_process/AGENTS.md", "kb/query_process/AGENTS.md",
+        ])
+        self.assertEqual(packet.status(reviewed=True), "已审查")
+        (self.root / "kb/import_process/AGENTS.md").unlink()
+        partial = review.prepare(self.root, before=self.before)
+        self.assertEqual(partial.omitted, {"missing_rule": 1})
+        self.assertTrue(partial.local_only)
+        self.assertEqual(partial.status(reviewed=True), "部分审查")
 
     def test_snapshot(self):
         self.file("state.py", "old\n")
@@ -93,7 +149,7 @@ class ReviewTests(unittest.TestCase):
         with patch.object(review, "git", side_effect=["", "abc", diff, "untracked.py\0"]):
             pkt = review.prepare(self.root)
         self.assertIn("untracked.py", pkt.patches)
-        self.assertEqual(list(pkt.rules), ["AGENTS.md"])
+        self.assertEqual(list(pkt.rules), ["AGENTS.md", "kb/import_process/AGENTS.md"])
         self.assertFalse(pkt.local_only)
         cloud = Mock(return_value=[])
         self.assertEqual(pkt.dispatch(authorized=cloud)[0], "已审查")
@@ -102,6 +158,7 @@ class ReviewTests(unittest.TestCase):
             pkt = review.prepare(self.root, staged=True)
             self.assertIn("--cached", git.call_args.args)
             self.assertNotIn("untracked.py", pkt.patches)
+            self.assertEqual(pkt.rules["kb/import_process/AGENTS.md"], "publication")
         with patch.object(review, "git", side_effect=["", "abc", "", ".env\0secret.key\0"]):
             pkt = review.prepare(self.root)
         self.assertEqual(pkt.status(True), "未审查")

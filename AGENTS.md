@@ -10,7 +10,14 @@
 
 ## 按需读取
 
-- 动手前按目标路径逐层读规则，跨目录取并集。模块入口为 `app/AGENTS.md`、`kb/query_process/AGENTS.md`、`docs/AGENTS.md`、`tests/AGENTS.md`。
+- 动手前沿目标路径逐层读 `AGENTS.md`，跨目录取并集，包括 `docs/` 和 `tests/` 的规则。
 - 涉及 `retrieval_results` 合并逻辑 → 必读 `kb/query_process/AGENTS.md`，包括只改根目录 `state.py` 的情况。
+- 涉及入库、版本过滤、重导或旧图清理 → 必读 `kb/import_process/AGENTS.md`，含 `kb/milvus_*.py`、`reimport_chunks.py`、`app/tool/` 批处理及 `image_processing.py`。
+- 涉及客户记忆或历史持久化（含 `kb/history.py`、`kb/web/`、`utils/mongo_history_utils.py`）→ 必读 `app/AGENTS.md`。涉及部署、恢复或签名 URL（含 `utils/image_url_utils.py`）→ 必读 `deploy/AGENTS.md`。
 - 修改完成后依照 `.agents/skills/aicr/SKILL.md` 派未参与实现的独立子 Agent 只读审查补丁。缺少合规审查条件时如实标明未审查。
 - 本地门禁用 `.venv/Scripts/python.exe -X utf8 tests/run_offline_checks.py`。日常可加 `--group core` 或 `--only check_state.py`，交付时写明实际范围。测试和审查分别报告。
+
+## 风险与复核
+
+- 禁止为凑通过而改 `tests/offline_checks.json` 分类、放宽 `tests/offline_guard.py`、删减有效断言或削弱规则。确需调整须说明原因、影响和替代验证。
+- P0 涵盖版本发布与数据清理、客户隔离、数据库迁移、生产部署与恢复、门禁及审查保护。改动后须列明风险、验证范围及回滚方式，显式提醒人工复核。对生产数据或环境执行破坏性操作前须获得明确授权。

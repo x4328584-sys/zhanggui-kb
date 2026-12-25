@@ -113,12 +113,39 @@ def save_snapshot(root, dest):
     return len(names)
 
 
+# 以仓库根为锚点，通配符只匹配一层。目录内的规则仍沿父路径自动加载。
+CROSS_RULES = {
+    "kb/query_process/AGENTS.md": ("state.py",),
+    "kb/import_process/AGENTS.md": (
+        "kb/milvus_*.py", "reimport_chunks.py", "main.py", "main_graph.py", "workflow.py",
+        "image_processing.py", "app/tool/*manual*.py", "kb/web/file_import_service.py",
+        "app/recommendation/cards.py", "app/query_process/agent/nodes/node_search_embedding.py",
+        "app/query_process/branch_fusion.py", "app/query_process/dialogue/alignment.py",
+        "app/query_process/dialogue/subjects.py", "deploy/recovery/catalog.py",
+        "deploy/recovery/restore.py", "deploy/recovery/verify.py",
+    ),
+    "app/AGENTS.md": (
+        "kb/history.py", "kb/web/query_*.py", "kb/web/query.html", "kb/web/file_import_service.py",
+        "kb/query_process/node_item_name_confirm.py", "utils/mongo_history_utils.py",
+    ),
+    "deploy/AGENTS.md": (
+        "utils/image_url_utils.py", "image_processing.py", "kb/web/query.html",
+        "app/query_process/agent/nodes/node_answer_output.py", "app/query_process/api/query_service.py",
+    ),
+}
+
+
 def required_rules(names, patch):
+    """合并路径祖先和跨目录必读规则，按层级和文件名稳定排序。"""
     rules = {"AGENTS.md"}
     for name in names:
         for parent in PurePosixPath(name).parents:
             rules.add((parent / "AGENTS.md").as_posix())
-    if "state.py" in names or "retrieval_results" in patch:
+        path = PurePosixPath("/", name)
+        for rule, patterns in CROSS_RULES.items():
+            if any(path.match("/" + pattern) for pattern in patterns):
+                rules.add(rule)
+    if "retrieval_results" in patch:
         rules.add("kb/query_process/AGENTS.md")
     return sorted(rules, key=lambda p: (p.count("/"), p))
 
@@ -294,6 +321,8 @@ def prepare(root, *, staged=False, before=None, patch=None, offline=False):
         for name in required_rules(pkt.patches, "\n".join(pkt.patches.values())):
             if name == "AGENTS.md" or (root / name).exists():
                 pkt.add(name, read_source(root, name), rule=True)
+            elif name in CROSS_RULES:
+                pkt.skip("missing_rule")
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         pkt.baseline = ""
         pkt.patches.clear()
