@@ -26,6 +26,27 @@ def route_document(state: WorkflowState) -> Literal["pdf", "markdown"]:
     return file_type
 
 
+@log_step
+def _import_recognized(state: WorkflowState, *, settings, output_dir) -> dict:
+    """主图识别结果必须在切片候选写入及版本回收前完整通过。"""
+    from kb.import_process.bge_embeddings import serialize_bge_vectors
+    from kb.import_process.node_import_milvus import node_import_milvus
+
+    if (state.get("item_recognition_source") != "llm" or state.get("item_storage_status") != "stored"
+            or state.get("item_missing_settings") or state.get("image_warnings")):
+        raise ValueError("主体或图像处理未完成")
+    serialize_bge_vectors({"dense_vecs": [state.get("item_dense_vector")],
+                           "lexical_weights": [state.get("item_sparse_vector")]}, 1)
+    stats = state.get("chunk_embedding_stats") or {}
+    count = len(state.get("chunks") or [])
+    if (not count or state.get("split_stats", {}).get("total_chunks") != count
+            or state.get("chunk_embedding_status") != "complete" or stats.get("total") != count
+            or stats.get("succeeded") != count or stats.get("failed") != 0):
+        raise ValueError("切分和向量统计未完整通过")
+    logger.info("[node_import_milvus] 主体与向量统计通过 | 切片=%d", count)
+    return node_import_milvus(state, settings=settings, output_dir=output_dir)
+
+
 def build_workflow(
     output_dir: str | Path = "outputs",
     *,
@@ -65,11 +86,10 @@ def build_workflow(
     tail = END
     if item_config is not None:
         from kb.import_process.node_item_name_recognition import node_item_name_recognition
-        from kb.import_process.node_import_milvus import node_import_milvus
 
         builder.add_node("node_item_name_recognition", partial(node_item_name_recognition, settings=item_config,
                                                               output_dir=output_dir), input_schema=WorkflowState)
-        builder.add_node("node_import_milvus", partial(node_import_milvus, settings=item_config,
+        builder.add_node("node_import_milvus", partial(_import_recognized, settings=item_config,
                                                       output_dir=output_dir), input_schema=WorkflowState)
         builder.add_edge("node_item_name_recognition", "node_import_milvus")
         builder.add_edge("node_import_milvus", END)

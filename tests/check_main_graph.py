@@ -18,7 +18,8 @@ import main_graph
 from kb.import_process.node_document_split import SplitConfig
 from kb.import_process.node_item_name_recognition import build_item_update
 from workflow_logging import configure_logging
-from check_milvus_versions import MemoryClient, settings, state as fixture
+from check_milvus_versions import MemoryClient, active_ids, settings, state as fixture
+from kb.milvus_versions import VersionRegistry, current_versions_readonly
 
 check=TestCase()
 passed=[]
@@ -30,9 +31,50 @@ def recognize_fixture(state,**kwargs):
         chunk.update(dense_vector=[1.]+[0.]*1023,sparse_vector={7:.5})
     count=len(update["chunks"])
     update.update(item_storage_status="stored",item_missing_settings=[],item_warnings=[],
+                  item_dense_vector=[1.]+[0.]*1023,item_sparse_vector={7:.5},
                   chunk_embedding_status="complete",chunk_embedding_stats={"total":count,"succeeded":count,"failed":0},
                   chunk_embedding_failed_ids=[])
     return update
+
+
+def check_publish_barrier(initial, out, image_config, conf, client):
+    registry = VersionRegistry(conf)
+    visible = active_ids(registry, client)
+    inserted = client.insert_calls
+    with current_versions_readonly(conf) as versions:
+        previous = versions.copy()
+    check.assertTrue(previous)
+    for case in ("failed", "fallback", "missing_config", "item_vector", "partial", "count", "chunk_vector", "image_warning"):
+        def broken(state, **kwargs):
+            value = recognize_fixture(state)
+            if case == "failed":
+                value["item_storage_status"] = "failed"
+            elif case == "fallback":
+                value["item_recognition_source"] = "fallback"
+            elif case == "missing_config":
+                value["item_missing_settings"] = ["fixture"]
+            elif case == "item_vector":
+                value["item_sparse_vector"] = {}
+            elif case == "partial":
+                value["chunk_embedding_status"] = "partial"
+            elif case == "count":
+                value["chunk_embedding_stats"]["succeeded"] -= 1
+            elif case == "chunk_vector":
+                value["chunks"][0]["dense_vector"] = []
+            return value
+        warnings = ["fixture"] if case == "image_warning" else []
+        with patch("kb.import_process.node_md_img.node_md_img", return_value={"image_results":[], "image_warnings":warnings}), \
+             patch("kb.import_process.node_item_name_recognition.node_item_name_recognition", side_effect=broken):
+            with check.assertRaises(RuntimeError):
+                main_graph.run_main_graph(initial, out, image_config=image_config, item_config=conf,
+                                          split_config=SplitConfig(max_chars=1200, min_chars=1))
+        with current_versions_readonly(conf) as after:
+            check.assertEqual(after, previous, case)
+        check.assertEqual(active_ids(registry, client), visible, case)
+        check.assertEqual(client.insert_calls, inserted, case)
+        report = json.loads((out/"main_graph_report.json").read_text(encoding="utf8"))
+        check.assertEqual(report["failed_stage"], "execute")
+        check.assertNotIn("node_import_milvus", report["completed_nodes"])
 
 
 def run_checks():
@@ -73,6 +115,8 @@ def run_checks():
                     else: broken["chunks"][0]["import_version"]="0"*32
                     with check.assertRaises(ValueError):
                         main_graph.verify_main_graph_result(broken,report["completed_nodes"],conf)
+                if kind == "markdown":
+                    check_publish_barrier(initial, out, image_config, conf, client)
             text=log.read_text(encoding="utf-8")
             check.assertIn("进度=6/6",text); check.assertIn("全流程完成",text)
             check.assertNotIn("连接设备后进行设置",text)
