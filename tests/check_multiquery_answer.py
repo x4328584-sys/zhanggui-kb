@@ -58,6 +58,66 @@ class OfflineOnly:
 
 
 class MultiqueryDocuments(OfflineOnly, unittest.TestCase):
+    def test_web_snippets_keep_their_own_numbers_and_coverage(self):
+        from app.query_process.agent.nodes.node_rerank import merge_documents
+        from app.query_process.query_execution import merge_subquery_evidence
+        from kb.web_search_mcp import normalize_web_results
+
+        def chunks(*texts):
+            pages = [{"url": "https://example.invalid/manual", "title": "手册", "snippet": t} for t in texts]
+            return normalize_web_results(SimpleNamespace(isError=False, structuredContent={"pages": pages}))
+
+        tasks = [task("q1"), task("q2")]
+        for second, budget, numbers in (("安装附件", 100, [[1], [2]]), ("安装步骤", 100, [[1], [1]]),
+                                        ("安装附件", 2, [[1], [2]]), ("安装附件", 1, [[1], []])):
+            with self.subTest(budget=budget, shared=second == "安装步骤"):
+                docs = [merge_documents({"web_chunks": chunks(t)})[0] for t in ("安装步骤", second)]
+                results = {q["id"]: {"status": "complete", "docs": [{**d, "rerank_score": 0.92}]}
+                           for q, d in zip(tasks, docs)}
+                merged, _ = merge_subquery_evidence(tasks, results)
+                initial = state(rows=merged, retrieval_plan={"context_max_chars": budget})
+                before = deepcopy(initial)
+                final = NODE.select_answer_documents(initial)
+                coverage = NODE.build_multiquery_evidence(initial, final)
+                self.assertEqual([c["evidence_numbers"] for c in coverage], numbers)
+                self.assertEqual(coverage[1]["coverage"], "supported" if numbers[1] else "missing")
+                self.assertEqual(len(NODE.build_answer_citations(final)), len(set(sum(numbers, []))))
+                self.assertEqual(initial, before)
+        self.assertEqual(len(chunks("安装步骤", "安装附件", "安装步骤")), 2)
+
+    def test_legacy_web_ids_cannot_merge_distinct_snippets(self):
+        for identity in ("shared", ""):
+            initial = state(rows=[document(identity, ["q1"], source="web", text="安装甲"),
+                                  document(identity, ["q2"], source="web", text="安装乙")],
+                            retrieval_plan={"context_max_chars": 2})
+            docs = NODE.select_answer_documents(initial)
+            self.assertEqual([d["covered_subquery_ids"] for d in docs], [["q1"], ["q2"]])
+            self.assertEqual(len({d["evidence_id"] for d in docs}), 2)
+
+    def test_legacy_dependency_follows_the_correct_renumbered_snippet(self):
+        initial = state(tasks=[task("q1"), task("q2"), task("q3", depends_on=["q2"])],
+                        rows=[document("old", ["q1"], source="web", text="安装甲"),
+                              document("old", ["q2"], source="web", text="安装乙"), document("local", ["q3"])])
+        initial["subquery_results"]["q3"].update(
+            dependency_evidence_ids=["old"],
+            dependency_quotes=[{"subquery_id": "q2", "evidence_id": "old", "quote": "安装乙"}])
+        coverage = NODE.build_multiquery_evidence(initial, NODE.select_answer_documents(initial))
+        self.assertEqual(coverage[2]["coverage"], "supported")
+        self.assertEqual(coverage[2]["dependency_evidence_numbers"], [2])
+        initial["retrieval_plan"] = {"context_max_chars": 6}
+        self.assertEqual(NODE.build_multiquery_evidence(
+            initial, NODE.select_answer_documents(initial))[2]["coverage"], "missing")
+
+    def test_dependency_cannot_borrow_a_quote_from_another_question(self):
+        initial = state(tasks=[task("q1"), task("q2", depends_on=["q1"])],
+                        rows=[document("shared", ["q2"], source="web", text="安装步骤")])
+        initial["subquery_results"]["q2"].update(
+            dependency_evidence_ids=["shared"],
+            dependency_quotes=[{"subquery_id": "q1", "evidence_id": "shared", "quote": "安装"}])
+        coverage = NODE.build_multiquery_evidence(initial, NODE.select_answer_documents(initial))
+        self.assertEqual(coverage[1]["coverage"], "missing")
+        self.assertEqual(coverage[1]["dependency_evidence_numbers"], [])
+
     def test_sources_are_selected_per_question(self):
         initial = state(rows=[document("manual-q1", ["q1"]), document("web-q1", ["q1"], source="web"),
                               document("web-q2", ["q2"], source="web")])

@@ -13,7 +13,7 @@
 2. 只为 `covered_subquery_ids` 明确关联且已完成的子题分配证据。
 3. `failed/blocked` 保留原执行状态，不能借用旧文档伪装成功。
 4. 完成但没有实际上下文时标为 `missing`；不沿用上游已有的 `supported`。
-5. `dependency_evidence_ids` 必须能在最终上下文回查，且 `dependency_quotes` 中每条已核验摘录必须仍连续出现在对应文档的实际裁剪后正文中。摘录长度为去除首尾空白后 1～400 个字符，与执行器一致，允许 `VGA` 等短接口名；空白摘录仍拒绝。所有绑定摘录均需满足，不能仅凭同一依赖的一条摘录幸存就通过。
+5. `dependency_evidence_ids` 必须能在最终上下文回查，旧编号拆分后用原编号、被依赖的子题与摘录定位唯一文档并引用其新编号，多条匹配按缺失处理。 `dependency_quotes` 中每条已核验摘录必须仍连续出现在对应文档的实际裁剪后正文中。摘录长度为去除首尾空白后 1～400 个字符，与执行器一致，允许 `VGA` 等短接口名；空白摘录仍拒绝。所有绑定摘录均需满足，不能仅凭同一依赖的一条摘录幸存就通过。
 6. 缺失依赖证据、摘录被裁掉或只保留 ID 而没有已核验摘录时标为 `missing`。分别回传 `missing_dependency_evidence_count` 与 `missing_dependency_quote_count`，只为能核对的依赖摘录生成引用编号。
 7. 有候选文档且依赖原文完整保留时标为 `supported`，同时明确 `answerability=verify_from_evidence`。
 
@@ -24,3 +24,5 @@
 INFO 记录子题总数、有候选题数、缺失／受阻题数及缺依赖证据题数；不记录查询或文档正文。
 
 离线测试包含：上游伪 `supported` 在预算裁剪后被重算、另一题高分不自动覆盖、依赖引用缺失、ID仍在但摘录被裁掉、缺少已核验摘录、同一依赖部分摘录缺失、`VGA` 和单字符已核验摘录、失败及阻断状态保留。
+
+运行 `.venv/Scripts/python.exe -X utf8 tests/run_offline_checks.py --only check_multiquery_answer.py`，用合成摘录验证相同标识与文字不能跨题借用，未调用真实模型。

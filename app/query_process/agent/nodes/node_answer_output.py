@@ -282,6 +282,7 @@ def select_multiquery_documents(state: WorkflowState, rows: list[dict]) -> list[
         raise ValueError("上下文长度必须为正整数")
     budget = min(requested, MAX_CONTEXT_CHARS)
     candidates = {}
+    web_snippets, legacy_ids = {}, {}
     for task in tasks:
         qid, result = task["id"], results.get(task["id"], {})
         if not isinstance(result, dict):
@@ -304,7 +305,16 @@ def select_multiquery_documents(state: WorkflowState, rows: list[dict]) -> list[
                 raise ValueError("文档子问题分数必须为字典")
             # 不继承首次合并来源的高分；无本题分数时不触发本地强证据门槛。
             item["score"] = item["rerank_score"] = scores.get(qid)
-            if not isinstance(item.get("evidence_id"), str) or not item["evidence_id"].strip():
+            identity = item.get("evidence_id")
+            missing_id = not isinstance(identity, str) or not identity.strip()
+            if item.get("source_type") == "web" or item.get("source") == "web":
+                # 兼容只按网址编号的旧候选。先区分原摘要，再做各题的预算裁剪。
+                if missing_id or web_snippets.setdefault(identity, text) != text:
+                    url = item.get("url") or item.get("source_url") or ""
+                    item["evidence_id"] = "web:" + sha256((str(url) + "\0" + text).encode()).hexdigest()
+                    if not missing_id:
+                        legacy_ids[item["evidence_id"]] = identity
+            elif missing_id:
                 source = item.get("source_type") or ("web" if item.get("source") == "web" else "milvus")
                 identifier = item.get("pk", item.get("chunk_id", item.get("doc_id")))
                 if identifier is not None:
@@ -343,7 +353,8 @@ def select_multiquery_documents(state: WorkflowState, rows: list[dict]) -> list[
             identity = doc["evidence_id"]
             if identity in by_id:
                 retained = by_id[identity]
-                retained["covered_subquery_ids"].append(qid)
+                if qid not in retained["covered_subquery_ids"]:
+                    retained["covered_subquery_ids"].append(qid)
                 retained["subquery_scores"][qid] = doc.get("rerank_score")
                 if len(doc["text"]) > len(retained["text"]):
                     retained["text"] = retained["content"] = doc["text"]
@@ -351,6 +362,8 @@ def select_multiquery_documents(state: WorkflowState, rows: list[dict]) -> list[
                 continue
             if len(selected) >= 10:
                 continue
+            if identity in legacy_ids:
+                doc["legacy_evidence_id"] = legacy_ids[identity]
             doc["covered_subquery_ids"] = [qid]
             doc["subquery_scores"] = {qid: doc.get("rerank_score")}
             selected.append(doc)
@@ -368,7 +381,7 @@ def build_multiquery_evidence(state: WorkflowState, docs: list[dict]) -> list[di
     if not isinstance(results, dict):
         raise ValueError("多题执行结果必须为字典")
     by_evidence = {doc["evidence_id"]: index for index, doc in enumerate(docs, 1)}
-    evidence_text = {doc["evidence_id"]: doc["text"] for doc in docs}
+    known_ids = set(by_evidence) | {doc["legacy_evidence_id"] for doc in docs if "legacy_evidence_id" in doc}
     coverage = []
     for task in tasks:
         qid, result = task["id"], results.get(task["id"], {})
@@ -382,7 +395,7 @@ def build_multiquery_evidence(state: WorkflowState, docs: list[dict]) -> list[di
         dependency_ids = result.get("dependency_evidence_ids", [])
         if not isinstance(dependency_ids, list) or any(not isinstance(value, str) for value in dependency_ids):
             raise ValueError("依赖证据必须为标识列表")
-        missing_dependencies = [identity for identity in dependency_ids if identity not in by_evidence]
+        missing_dependencies = [identity for identity in dependency_ids if identity not in known_ids]
         quotes = result.get("dependency_quotes", [])
         if not isinstance(quotes, list) or len(quotes) > 4:
             raise ValueError("依赖摘录必须为有界列表")
@@ -398,11 +411,13 @@ def build_multiquery_evidence(state: WorkflowState, docs: list[dict]) -> list[di
             all_quote_ids.add(identity)
             quote_dependency_ids.add(dependency)
             # 引用ID仍在不代表支撑事实仍在；必须回查最终裁剪正文里的连续原文。
-            if text.strip() in evidence_text.get(identity, ""):
-                if identity not in valid_quote_ids:
-                    valid_quote_ids.append(identity)
-            else:
+            matches = [doc["evidence_id"] for doc in docs
+                       if identity in (doc["evidence_id"], doc.get("legacy_evidence_id"))
+                       and dependency in doc.get("covered_subquery_ids", []) and text.strip() in doc["text"]]
+            if len(matches) != 1:
                 missing_quotes += 1
+            elif matches[0] not in valid_quote_ids:
+                valid_quote_ids.append(matches[0])
         missing_quotes += len(set(dependency_ids) - all_quote_ids)
         missing_quotes += len(set(task["depends_on"]) - quote_dependency_ids)
         dependency_complete = not missing_dependencies and not missing_quotes

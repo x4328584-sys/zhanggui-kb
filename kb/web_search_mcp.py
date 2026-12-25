@@ -134,14 +134,16 @@ def normalize_web_results(result, top_k: int = 5) -> list[RetrievedChunk]:
             invalid += 1
             continue
         canonical = urlunsplit((parsed.scheme, parsed.netloc.lower(), parsed.path, parsed.query, ""))
-        if canonical in seen:
+        content = snippet[:8000].strip()
+        key = (canonical, content)
+        if key in seen:
             duplicates += 1
             continue
-        seen.add(canonical)
+        seen.add(key)
         chunks.append({
-            "evidence_id": "web:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+            "evidence_id": "web:" + hashlib.sha256((canonical + "\0" + content).encode("utf-8")).hexdigest(),
             "source_type": "web", "file_title": title[:500].strip(),
-            "content": snippet[:8000].strip(), "source_url": url,
+            "content": content, "source_url": url,
             "retrieval_directions": ["web_search"], "source_ranks": {"web_search": rank},
         })
     if invalid:
