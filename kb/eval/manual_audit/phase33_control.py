@@ -2,12 +2,11 @@
 from datetime import datetime
 import os
 from pathlib import Path
-from .catalog import execute, info
+from .catalog import execute
 from .phase30_holdout import digest
-from .phase30_independent import exclusive
 from .phase32_live import Live, require
 from .phase33_compare import revision
-from .phase33_live import DEST
+from .phase33_live import DEST, save_acceptance
 
 
 def main():
@@ -42,10 +41,9 @@ def main():
             live.http.close()
             if live.mongo._client:
                 live.mongo._client.close()
-            report["failures"]=[k for k,v in live.checks.items() if v is False]
             path=DEST/("control_"+datetime.now().strftime("%Y%m%d_%H%M%S_%f")+".json")
-            exclusive(path,report)
-            info(f"saved {path.name} clean={report['cleaned']}")
+            passed = save_acceptance(path, report)
+    require(passed, "preview_acceptance_failed")
 
 
 if __name__=="__main__":

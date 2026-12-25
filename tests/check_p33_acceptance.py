@@ -3,12 +3,17 @@ import os
 import json
 from hashlib import sha256
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from contextlib import redirect_stdout
+from io import StringIO
 from types import SimpleNamespace
 
 from app.query_process.manual_metrics import observe
 from kb.eval.manual_audit import phase33_live as live, phase33_continuation as resume
 from kb.query_process.context import QueryContext
+from kb.eval.manual_audit import phase33_control as control
 
 
 class Timing(unittest.IsolatedAsyncioTestCase):
@@ -44,6 +49,81 @@ class Timing(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(group["first"],dict(n=1,p50_ms=2,p95_ms=2))
         self.assertEqual(summary["p33_vs_p32"]["common_pass"],1)
         self.assertNotIn("rows",summary)
+
+
+class AcceptanceResult(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.profile = "p26-subject"
+        (self.root / "blind_ready.json").write_text(json.dumps({"app": "test"}), encoding="utf8")
+        self.enterContext(patch.dict(os.environ, RAG_QUERY_PROFILE=self.profile, ZG_ACCEPT_RUN="test",
+                                     ZG_ACCEPT_MEMORY_ONLY="1", ZG_MEMORY_USERS=""))
+        self.enterContext(patch("logging.disable"))
+        self.enterContext(redirect_stdout(StringIO()))
+        self.trial = MagicMock(bound=True, checks={"owner_isolation": True, "recall_count": 0},
+                               turns=[{"stream": True, "first_ms": 1, "final_ms": 2}], sids=[], tasks={})
+        self.trial.mongo._client = None
+        self.enterContext(patch.multiple(live, DEST=self.root, OUT=self.root, Trial=lambda _: self.trial,
+                                         dialogue=lambda *_: None, active=lambda: [], revision=lambda: "test",
+                                         current_query_tuning=lambda: live.PROFILES[self.profile]))
+
+    def report(self):
+        files = [p for p in self.root.glob("*.json") if p.name != "blind_ready.json"]
+        self.assertEqual(len(files), 1)
+        return json.loads(files[0].read_bytes())
+
+    def test_failure_blocks_return_and_is_recorded(self):
+        self.trial.checks["owner_isolation"] = False
+        self.assertFalse(live.run("memory", self.profile, [], "test"))
+        report = self.report()
+        self.assertTrue(report["finished"] and report["cleaned"])
+        self.assertEqual(report["failures"], ["owner_isolation"])
+        self.assertIs(report["passed"], False)
+
+    def test_command_fails_despite_successful_cleanup(self):
+        self.trial.checks["owner_isolation"] = False
+        with self.assertRaises(SystemExit) as stopped:
+            live.execute(live.main)
+        self.assertEqual(stopped.exception.code, 1)
+        self.assertIs(self.report()["passed"], False)
+
+    def test_command_passes_and_zero_metric_is_not_a_failed_check(self):
+        self.assertIsNone(live.execute(live.main))
+        self.assertIs(self.report()["passed"], True)
+
+    def test_incomplete_run_fails_even_if_checks_and_cleanup_succeed(self):
+        with patch.object(live, "dialogue", side_effect=RuntimeError("synthetic")):
+            self.assertFalse(live.run("memory", self.profile, [], "test"))
+        report = self.report()
+        self.assertEqual(report["failures"], [])
+        self.assertTrue(report["cleaned"])
+        self.assertFalse(report["finished"])
+        self.assertFalse(report["passed"])
+
+    def test_cleanup_failure_blocks_command(self):
+        self.trial.cleanup.side_effect = RuntimeError("synthetic")
+        with self.assertRaises(SystemExit) as stopped:
+            live.execute(live.main)
+        self.assertEqual(stopped.exception.code, 1)
+        report = self.report()
+        self.assertFalse(report["cleaned"])
+        self.assertFalse(report["passed"])
+
+    def test_control_cannot_pass_with_failed_check(self):
+        self.trial.settled.return_value = []
+        self.trial.messages.return_value = [{"role": "assistant"}]
+        self.trial.query.return_value = {"citations": [], "names": []}
+        self.trial.check.side_effect = lambda key, value: self.trial.checks.update({key: bool(value)})
+        with patch.multiple(control, Live=lambda: self.trial, revision=lambda: "test", DEST=self.root), \
+             self.assertRaises(SystemExit) as stopped:
+            control.execute(control.main)
+        self.assertEqual(stopped.exception.code, 1)
+        report = self.report()
+        self.assertTrue(report["finished"])
+        self.assertIn("history_memory", report["failures"])
+        self.assertFalse(report["passed"])
 
 
 class Transport(unittest.TestCase):

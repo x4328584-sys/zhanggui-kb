@@ -266,6 +266,17 @@ def dialogue(live,versions):
     check("pure_device_scope",not re.search("20个人|3000|4200|双面打印",actual["rewritten"]))
 
 
+def save_acceptance(path, report):
+    """执行完成、清理成功且全部布尔检查通过，才算本次门禁通过。"""
+    failures = [name for name, value in report["checks"].items() if value is False]
+    passed = report["finished"] and report["cleaned"] and not failures
+    result = {**report, "failures": failures, "passed": passed}
+    exclusive(path, result)
+    info(f"saved {path.name} finished={report['finished']} clean={report['cleaned']} "
+         f"checks_failed={len(failures)} passed={passed}")
+    return passed
+
+
 def run(person,profile,versions,code):
     live=Trial(person)
     path=DEST/(profile+"_"+person+"_"+datetime.now().strftime("%Y%m%d_%H%M%S_%f")+".json")
@@ -296,10 +307,8 @@ def run(person,profile,versions,code):
             if live.mongo._client:
                 live.mongo._client.close()
             report["sessions"]=len(live.sids)
-            report["failures"]=[k for k,v in live.checks.items() if v is False]
-            exclusive(path,report)
-            info(f"saved {path.name} clean={report['cleaned']} checks_failed={len(report['failures'])}")
-    return report["finished"] and report["cleaned"]
+            passed = save_acceptance(path, report)
+    return passed
 
 
 def main():
@@ -312,7 +321,7 @@ def main():
     info(f"live start profile={profile} versions={len(versions)}")
     people=("memory",) if os.getenv("ZG_ACCEPT_MEMORY_ONLY")=="1" else ("manual","memory")
     done=[run(person,profile,versions,code) for person in people]
-    require(all(done),"live_incomplete")
+    require(all(done),"live_acceptance_failed")
 
 
 if __name__=="__main__":
