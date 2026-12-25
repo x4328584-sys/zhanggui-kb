@@ -1,14 +1,16 @@
 """批量手册发布离线验收：fake Milvus + 真实临时 SQLite，禁止外部调用。"""
+from contextlib import redirect_stdout
 from copy import deepcopy
 from dataclasses import replace
 import hashlib
 import importlib
+from io import StringIO
 import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -19,6 +21,7 @@ module = importlib.import_module("app.tool.manual_batch_publish")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "deploy" / "recovery"))
 import catalog
 import restore
+import verify
 from kb.import_process.node_item_name_recognition import build_item_update
 
 
@@ -30,6 +33,83 @@ def document(title, task, content="测试正文", chunks=2, key=None):
                         "dense_vector": [1.] + [0.] * 1023, "sparse_vector": {"7": 0.5},
                         "extra": {"nested": ["保留", n]}, "parent_title": "章节"}
                        for n in range(chunks)]}
+
+
+class RecoveryAssetTests(unittest.TestCase):
+    def setUp(self):
+        self.env = {"MINIO_ENDPOINT": "http://127.0.0.1:19000", "MILVUS_URI": "http://127.0.0.1:19531",
+                    "MINERU_API_URL": "http://127.0.0.1:18000"}
+        self.config = MagicMock(bucket="fixture", public_base=self.env["MINIO_ENDPOINT"] + "/fixture")
+        self.enterContext(patch("utils.image_url_utils.load_image_link_config", return_value=self.config))
+        self.store = self.enterContext(patch("minio.Minio")).return_value
+        self.refresh = self.enterContext(patch("utils.image_url_utils.refresh_minio_image_urls"))
+        self.http = self.enterContext(patch("httpx.Client"))
+        self.output = self.enterContext(redirect_stdout(StringIO()))
+
+    def test_empty_inventory_continues_to_pdf(self):
+        self.store.list_objects.return_value = iter(())
+        manifest = {"images": {}}
+        with patch.object(sys, "argv", ["verify.py", "--pdf"]), \
+             patch.object(verify, "dotenv_values", return_value=self.env), \
+             patch.object(verify, "read", return_value=manifest), \
+             patch.object(verify, "check_index") as index, patch.object(verify, "check_pdf") as pdf:
+            verify.main()
+        index.assert_called_once_with(self.env, manifest)
+        self.store.list_objects.assert_called_once_with("fixture", prefix="zhanggui-images/", recursive=True)
+        self.refresh.assert_not_called()
+        self.http.assert_not_called()
+        self.assertIn("skip signed sample and anonymous check: no images in manifest", self.output.getvalue())
+        self.assertNotIn("[OK]", self.output.getvalue())
+        pdf.assert_called_once_with(self.env)
+
+    def test_empty_manifest_still_consumes_inventory(self):
+        def unavailable():
+            yield MagicMock(object_name="zhanggui-images/other.jpg")
+            raise PermissionError()
+
+        self.store.list_objects.return_value = unavailable()
+        with self.assertRaises(PermissionError):
+            verify.check_assets(self.env, {"images": {}})
+        self.refresh.assert_not_called()
+        self.http.assert_not_called()
+        self.assertNotIn("skip", self.output.getvalue())
+
+    def test_invalid_or_missing_images(self):
+        for images in (None, []):
+            with self.subTest(images=images), self.assertRaisesRegex(ValueError, "invalid images"):
+                verify.check_assets(self.env, {"images": images})
+        self.store.list_objects.assert_not_called()
+        self.store.list_objects.return_value = []
+        with self.assertRaisesRegex(ValueError, "unavailable objects"):
+            verify.check_assets(self.env, {"images": {"zhanggui-images/missing.jpg": {}}})
+        self.refresh.assert_not_called()
+        self.http.assert_not_called()
+
+    def test_samples_require_expected_prefix_hash_and_private_access(self):
+        key = "zhanggui-images/fixture.jpg"
+        original = self.config.public_base + "/" + key
+        sample = self.env["MINIO_ENDPOINT"] + "/sample"
+        manifest = {"images": {key: {"sha256": hashlib.sha256(b"fixture").hexdigest()}}}
+        self.store.list_objects.return_value = [MagicMock(object_name=key)]
+        web = self.http.return_value.__enter__.return_value
+        for status in (401, 403):
+            with self.subTest(status=status):
+                self.refresh.return_value = [sample]
+                web.get.side_effect = [MagicMock(content=b"fixture"), MagicMock(status_code=status)]
+                verify.check_assets(self.env, manifest)
+                self.refresh.assert_called_once_with([original], config=self.config)
+                self.assertEqual(web.get.call_args_list, [call(sample), call(original)])
+                self.refresh.reset_mock()
+                web.get.reset_mock()
+        for url, data, status, reason in [
+            ("https://other.invalid/sample", b"fixture", 403, "unexpected link"),
+            (sample, b"changed", 403, "invalid object"),
+            (sample, b"fixture", 200, "anonymous object"),
+        ]:
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                self.refresh.return_value = [url]
+                web.get.side_effect = [MagicMock(content=data), MagicMock(status_code=status)]
+                verify.check_assets(self.env, manifest)
 
 
 class PublisherTests(unittest.TestCase):

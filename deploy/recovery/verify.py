@@ -49,8 +49,13 @@ def check_assets(env, manifest):
     store=Minio("127.0.0.1:19000",access_key=config.access_key,secret_key=config.secret_key,
                 secure=False,region=config.region)
     images=manifest["images"]
+    require(isinstance(images, dict), "invalid images")
     keys={item.object_name for item in store.list_objects(config.bucket,prefix="zhanggui-images/",recursive=True)}
     require(keys.issuperset(images),"unavailable objects")
+    if not images:
+        print("[INFO] MinIO inventory checked; skip signed sample and anonymous check: no images in manifest",
+              flush=True)
+        return
     chosen=sorted(images)[::max(1,len(images)//4)][:4]
     links=refresh_minio_image_urls([config.public_base+"/"+key for key in chosen],config=config)
     with httpx.Client(trust_env=False,timeout=30) as web:
