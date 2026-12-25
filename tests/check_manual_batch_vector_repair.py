@@ -4,6 +4,7 @@ from copy import deepcopy
 from dataclasses import replace
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -92,6 +93,34 @@ class RepairChecks(unittest.TestCase):
              patch.object(repair, "upsert_item_record", side_effect=upsert) as sync:
             result = repair.repair_batch_vectors(self.manifest, 3, self.settings, tokenizer=self.tokenizer)
         return result, encoder, sync
+
+    def test_complete_backup_precedes_newer_partial_and_invalid_candidates_are_skipped(self):
+        partial = self.fixture()
+        full = deepcopy(partial)
+        full.update(schema_version=2, previous_chunk_json_path="", statistics={},
+                    chunk_embedding_status="complete", chunk_embedding_failed_ids=[])
+        full["chunk_embedding_stats"].update(failed=0, succeeded=len(full["chunks"]))
+        for chunk in full["chunks"]:
+            chunk.update(dense_vector=self.dense, sparse_vector=self.sparse)
+
+        def candidate(name, data, timestamp):
+            path = self.directory / name / "chunks.json"
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(json.dumps(data), encoding="utf8")
+            os.utime(path, (timestamp, timestamp))
+            return path
+
+        def selected():
+            return repair._load_inputs(self.manifest, 3, self.settings)[4]
+
+        candidate("items_fixture", partial, 1000)
+        older = candidate("items_full", full, 2000)
+        latest = candidate("items_new", partial, 3000)
+        candidate("items_invalid", {**full, "task_id": "other"}, 4000)
+        self.assertEqual(selected(), older)
+        older.write_text("{", encoding="utf8")
+        self.assertEqual(selected(), latest)
+        self.assertEqual(self.checkpoint.read_bytes(), self.original)
 
     def test_lossless_coordinates_stability_and_no_mutation(self):
         backup = self.fixture()

@@ -166,6 +166,81 @@ class DriverChecks(unittest.TestCase):
         self.assertTrue(all(chunk["batch_document_key"] == state["batch_document_key"] for chunk in state["chunks"]))
         self.assertEqual(f.read_manifest()["files"][0]["import_version"], "repaired-v1")
 
+    def test_complete_backup_survives_checkpoint_failure_and_publishes_once(self):
+        from app.tool import repair_manual_batch_vectors as repair
+        from kb.import_process.item_services import ItemRecognitionConfig
+        from kb.import_process.node_document_split import node_document_split
+
+        f = self.fixture()
+        f.item_config = ItemRecognitionConfig(embedding_backend="bge_m3", embedding_dimension=1024,
+                                              milvus_uri="http://offline.invalid", bge_chunk_max_length=2048)
+        self.stack.enter_context(patch.object(driver, "load_item_config", return_value=f.item_config))
+        self.stack.enter_context(patch.object(driver, "parse_pdf", return_value={"markdown": "# 安装\n\n合成测试\n"}))
+        self.stack.enter_context(patch.object(driver, "node_document_split", side_effect=node_document_split))
+
+        def recognize(state, **kwargs):
+            result = repair.build_item_update(state, "合成商品", [], "llm")
+            dense, sparse = [1.] + [0.] * 1023, {"7": 0.5}
+            for chunk in result["chunks"]:
+                chunk.update(dense_vector=dense, sparse_vector=sparse)
+            count = len(result["chunks"])
+            result.update(item_dense_vector=dense, item_sparse_vector=sparse, item_storage_status="stored",
+                          item_missing_settings=[], chunk_embedding_status="complete", chunk_embedding_failed_ids=[],
+                          chunk_embedding_stats=dict(total=count, succeeded=count, failed=0, max_tokens=2048))
+            backup = save_item_backup(result, state, kwargs["output_dir"])
+            return {**result, "item_result_path": backup, "chunk_json_path": backup}
+
+        save = driver.save_json
+        def lose_checkpoint(path, data):
+            if path.name == "checkpoint.json" and ITEM_STAGE in data["completed_stages"]:
+                raise OSError("synthetic checkpoint failure")
+            save(path, data)
+
+        recognition = self.stack.enter_context(patch.object(driver, ITEM_STAGE, side_effect=recognize))
+        publish = self.stack.enter_context(patch.object(publisher, "publish_preserving_documents",
+                                                       return_value={"milvus_import_status": "complete"}))
+        encode = self.stack.enter_context(patch.object(repair, "vectorize_document_chunks"))
+        sync = self.stack.enter_context(patch.object(repair, "upsert_item_record"))
+        with patch.object(driver, "save_json", side_effect=lose_checkpoint):
+            self.assertFalse(f.run())
+        directory = self.root / "tasks" / "001"
+        checkpoint = directory / "checkpoint.json"
+        before = checkpoint.read_bytes()
+        backup, = directory.glob("items_*/chunks.json")
+        original = json.loads(backup.read_bytes())
+        self.assertEqual(f.checkpoint()["completed_stages"][-1], "node_document_split")
+        for corrupt in (lambda b: b.update(task_id="foreign"),
+                        lambda b: b.update(item_storage_status="failed"),
+                        lambda b: b.update(previous_chunk_json_path="another-task"),
+                        lambda b: b.update(statistics={"total": 0}),
+                        lambda b: b["chunks"][0].update(source_chunk_id="foreign"),
+                        lambda b: b["chunks"][0].update(content="altered"),
+                        lambda b: b["chunks"][0].update(dense_vector=[1.]),
+                        lambda b: b["chunks"][0].update(sparse_vector={}),
+                        lambda b: b.update(item_dense_vector=[]),
+                        lambda b: b["chunk_embedding_stats"].update(succeeded=0),
+                        lambda b: b.update(chunk_embedding_failed_ids=["bad"])):
+            broken = deepcopy(original)
+            corrupt(broken)
+            save(backup, broken)
+            self.assertFalse(f.run("--retry-failed"))
+            self.assertEqual(checkpoint.read_bytes(), before)
+            publish.assert_not_called()
+        save(backup, {**original, "image_results": [{"untrusted": True}]})
+        self.assertTrue(f.run("--retry-failed"))
+        self.assertTrue(f.run("--retry-failed"))
+        recognition.assert_called_once()
+        encode.assert_not_called()
+        sync.assert_not_called()
+        publish.assert_called_once()
+        restored = publish.call_args.args[0]
+        self.assertEqual(restored["image_results"], [])
+        self.assertEqual(restored["chunks"][0]["chunk_id"], original["chunks"][0]["chunk_id"])
+        for field in ("item_result_path", "chunk_json_path"):
+            self.assertEqual(Path(restored[field]), backup)
+        self.assertEqual(f.checkpoint()["completed_stages"].count(ITEM_STAGE), 1)
+        self.assertEqual(f.read_manifest()["files"][0]["status"], "completed")
+
     def test_first_partial_repairs_immediately_and_publishes_from_checkpoint(self):
         f = self.vector_fixture()
         recognize = self.stack.enter_context(patch.object(driver, ITEM_STAGE, side_effect=lambda state, **kwargs:

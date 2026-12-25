@@ -145,7 +145,7 @@ def prepare_document(row, manifest, manifest_path, image_config, item_config):
             # 修复器对目标行和原断点做并发校验，要求清单已持久化为失败。
             row.update(status='failed', stage=RECOGNITION_STAGE)
             save_json(manifest_path, manifest)
-            logger.warning('[manual_batch] 文件=%d | 向量阶段失败，校验备份并检查超长表格', row['index'])
+            logger.warning('[manual_batch] 文件=%d | 恢复主体阶段，校验完整备份或检查部分失败切片', row['index'])
             repair_batch_vectors(manifest_path, row['index'], item_config)
             state, done = read_checkpoint()
             if RECOGNITION_STAGE not in done:

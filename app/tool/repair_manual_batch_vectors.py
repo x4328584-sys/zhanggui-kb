@@ -97,14 +97,17 @@ def _chunk_id(source: str, start: int, end: int, content: str) -> str:
 
 
 def _validate_backup(backup: dict, state: dict, settings) -> None:
-    """验证失败备份确为当前切分结果的主体节点更新，拒绝混用任务或向量配置。"""
+    """核对主体阶段的完整或部分备份，拒绝混用任务、切片或向量配置。"""
+    if not isinstance(backup, dict):
+        raise ValueError("invalid_item_backup")
+    status = backup.get("chunk_embedding_status")
     if (backup.get("task_id") != state["task_id"]
             or Path(backup.get("source_path", "")).resolve() != Path(state["source_path"]).resolve()
             or backup.get("file_title") != state["file_title"]
             or backup.get("item_recognition_source") != "llm"
             or backup.get("item_storage_status") != "stored"
-            or backup.get("chunk_embedding_status") != "partial"
-            or backup.get("item_missing_settings")):
+            or status not in ("partial", "complete")
+            or backup.get("item_missing_settings") != []):
         raise ValueError("partial_backup_identity_or_status_mismatch")
     original, chunks = state["chunks"], backup.get("chunks")
     if not isinstance(chunks, list) or len(chunks) != len(original):
@@ -115,7 +118,8 @@ def _validate_backup(backup: dict, state: dict, settings) -> None:
             raise ValueError("partial_backup_item_identity_mismatch")
     missing_ids = []
     for before, chunk in zip(expected["chunks"], chunks):
-        if any(chunk.get(key) != value for key, value in before.items()):
+        if (not isinstance(chunk, dict) or set(chunk) - set(before) - {"dense_vector", "sparse_vector"}
+                or any(chunk.get(key) != value for key, value in before.items())):
             raise ValueError("partial_backup_chunk_content_or_metadata_mismatch")
         missing_dense, missing_sparse = not chunk.get("dense_vector"), not chunk.get("sparse_vector")
         if missing_dense or missing_sparse:
@@ -127,11 +131,21 @@ def _validate_backup(backup: dict, state: dict, settings) -> None:
     failed = backup.get("chunk_embedding_failed_ids")
     stats = backup.get("chunk_embedding_stats", {})
     if (not isinstance(failed, list) or len(failed) != len(set(failed)) or set(failed) != set(missing_ids)
-            or not failed or len(failed) == len(chunks)
+            or not isinstance(stats, dict)
+            or (status == "partial" and not 0 < len(failed) < len(chunks))
+            or (status == "complete" and (failed or stats.get("failed_batches", 0) != 0))
+            or any(type(stats.get(key)) is not int for key in ("total", "succeeded", "failed", "max_tokens"))
             or stats.get("max_tokens") != settings.bge_chunk_max_length
             or stats.get("total") != len(chunks) or stats.get("failed") != len(failed)
             or stats.get("succeeded") != len(chunks) - len(failed)):
         raise ValueError("partial_backup_failed_ids_or_stats_mismatch")
+    if status == "complete":
+        if (backup.get("schema_version") != 2
+                or backup.get("previous_chunk_json_path") != str(state.get("chunk_json_path", ""))
+                or backup.get("statistics") != state.get("split_stats", {})):
+            raise ValueError("complete_backup_split_mismatch")
+        from kb.import_process.milvus_auto_import import prepare_import_chunks
+        prepare_import_chunks(backup, settings)
     serialize_bge_vectors({"dense_vecs": [backup["item_dense_vector"]],
                            "lexical_weights": [backup["item_sparse_vector"]]}, 1)
 
@@ -170,6 +184,7 @@ def _load_inputs(manifest_path: Path, index: int, settings) -> tuple:
         identifiers.add(chunk["chunk_id"])
         position = end
     candidates = sorted(directory.glob("items_*/chunks.json"), key=lambda path: path.stat().st_mtime_ns, reverse=True)
+    partial = None
     for candidate in candidates:
         try:
             backup = json.loads(candidate.read_bytes())
@@ -178,8 +193,13 @@ def _load_inputs(manifest_path: Path, index: int, settings) -> tuple:
             logger.warning("[manual_vector_repair] 跳过无效备份 | 异常类型=%s | 位置=_load_inputs", type(error).__name__)
             continue
         logger.info("[manual_vector_repair] 备份校验完成 | 总片数=%d | 失败片数=%d", len(chunks), len(backup["chunk_embedding_failed_ids"]))
-        return row, checkpoint, original, payload, candidate, backup
-    raise ValueError("no_valid_partial_backup")
+        if backup["chunk_embedding_status"] == "complete":
+            return row, checkpoint, original, payload, candidate, backup
+        if partial is None:
+            partial = candidate, backup
+    if partial:
+        return row, checkpoint, original, payload, *partial
+    raise ValueError("no_valid_item_backup")
 
 
 def _token_count(tokenizer, text: str) -> int:
@@ -272,7 +292,7 @@ def split_failed_chunks(chunks: list[dict], item_name: str, tokenizer, max_token
 
 @log_step
 def repair_batch_vectors(manifest_path: Path, index: int, settings, *, tokenizer=None) -> dict:
-    """CPU补片、同步已存主体关联，最后原子提交完整断点；不修改manifest。"""
+    """完整备份直接恢复，部分备份补片并同步关联，原子提交断点且不修改清单。"""
     started = time.monotonic()
     manifest_path = Path(manifest_path).resolve(strict=True)
     if settings.embedding_backend != "bge_m3" or settings.bge_chunk_max_length != PROFILE_MAX_TOKENS:
@@ -287,6 +307,21 @@ def repair_batch_vectors(manifest_path: Path, index: int, settings, *, tokenizer
     os.close(fd)
     try:
         row, checkpoint, original, payload, backup_path, backup = _load_inputs(manifest_path, index, settings)
+        if backup["chunk_embedding_status"] == "complete":
+            # 只接收本阶段字段，恢复路径由实际通过校验的文件确定。
+            fields = ("item_name", "item_aliases", "item_id", "item_document_id", "item_recognition_source",
+                      "item_storage_status", "item_missing_settings", "item_warnings", "item_sparse",
+                      "item_dense_vector", "item_sparse_vector", "chunk_embedding_status",
+                      "chunk_embedding_failed_ids", "chunk_embedding_stats", "chunks")
+            state = {**payload["state"], **{key: backup[key] for key in fields if key in backup},
+                     "item_result_path": str(backup_path), "chunk_json_path": str(backup_path)}
+            _guard(manifest_path, row, checkpoint, original)
+            _check_source(row)
+            _atomic_json(checkpoint, {"state": state, "completed_stages": [*payload["completed_stages"], STAGE]})
+            logger.info("[manual_vector_repair] 完整备份恢复 | 复用=%d | 新编码=0 | 断点=%s | 耗时=%.1fs",
+                        len(state["chunks"]), checkpoint, time.monotonic() - started)
+            return {"index": index, "status": "complete", "reused_chunks": len(state["chunks"]),
+                    "replacement_chunks": 0, "original_item_backup": str(backup_path)}
         if tokenizer is None:
             with _progress("load_local_tokenizer"):
                 from transformers import AutoTokenizer
