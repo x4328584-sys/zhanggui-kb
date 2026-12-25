@@ -13,6 +13,7 @@ from unittest.mock import patch
 from uuid import UUID, uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from kb.web.file_import_service import WebConfig, create_app
 from kb.web.query_service import QueryRequest, QueryService
@@ -148,6 +149,17 @@ def run_checks():
             paths = client.get('/openapi.json').json()['paths']
             check.assertTrue({'/query', '/stream/{session_id}', '/import.html', '/upload', '/status/{task_id}'} <= paths.keys())
             first = submit(client)
+            path = '/stream/' + first['session_id']
+            for _ in range(5):
+                probe = client.head(path, params={'query_id': first['query_id']})
+                check.assertEqual(probe.status_code, 204)
+                check.assertEqual(probe.content, b'')
+                check.assertEqual(probe.headers['cache-control'], 'no-store')
+            with patch('app.customer_memory.api.check_session', side_effect=HTTPException(404)) as auth:
+                check.assertEqual(client.head(path, params={'query_id': first['query_id']}).status_code, 404)
+                auth.assert_awaited_once()
+            check.assertEqual(client.head(path).status_code, 422)
+            check.assertEqual(client.head(path, params={'query_id': str(UUID(int=0))}).status_code, 404)
             frames = collect(client, first)
             result = assert_stream(frames, first)
             check.assertEqual(result['status'], 'stub')
@@ -211,6 +223,8 @@ def run_checks():
             assert_stream(collect(client, explicit.json()), explicit.json())
             for streaming in (True, False):
                 accepted = submit(client, stream=streaming)
+                probe = client.head('/stream/' + accepted['session_id'], params={'query_id': accepted['query_id']})
+                check.assertEqual(probe.status_code, 204 if streaming else 404)
                 frames = collect(client, accepted)
                 result = assert_stream(frames, accepted)
                 deltas = [frame['data']['text'] for frame in frames if frame['event'] == 'delta']
@@ -254,6 +268,7 @@ def run_checks():
                 other = submit(client, 'PRIVATE_QUERY_TEST_B1', session_id=session_b)
                 other_final = assert_stream(collect(client, other), other)
                 check.assertEqual(other_final['answer'], '回答:PRIVATE_QUERY_TEST_B1')
+                check.assertEqual(client.head('/stream/' + session_a, params={'query_id': other['query_id']}).status_code, 404)
                 check.assertEqual(client.get('/stream/' + session_a, params={'query_id': other['query_id']}).status_code, 404)
             finally:
                 release.set()

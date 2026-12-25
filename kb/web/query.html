@@ -157,12 +157,18 @@
     function scrollIfNearBottom(force = false) { if (force || chat.scrollHeight - chat.scrollTop - chat.clientHeight < 130) chat.scrollTop = chat.scrollHeight; }
     function element(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
 
+    function belongsToTask(record, task) {
+      return !!record && (record.query_id ? record.query_id === task.query_id :
+        String(record.id || '').startsWith(`${task.query_id}:`));
+    }
     function renderHistory(records, restoring) {
       const seen = new Set(); let displayed = 0;
       for (const record of records) {
         if (!record || !['user','assistant'].includes(record.role)) continue;
-        if (restoring && (record.query_id === restoring.query_id || String(record.id || '').startsWith(`${restoring.query_id}:`))) continue;
-        if (record.id && seen.has(record.id)) continue; if (record.id) seen.add(record.id);
+        if (restoring && belongsToTask(record, restoring)) continue;
+        const key = record.query_id ? `${record.query_id}:${record.role}` : record.id;
+        if (key && seen.has(key)) continue;
+        if (key) seen.add(key);
         const text = typeof record.content === 'string' ? record.content : typeof record.text === 'string' ? record.text : '';
         const row = element('article', `message ${record.role === 'user' ? 'user' : 'assistant'} history-message`);
         row.setAttribute('aria-label', record.role === 'user' ? '历史问题' : '历史回答');
@@ -181,7 +187,7 @@
       if (displayed) { $('#empty').hidden = true; scrollIfNearBottom(true); }
       return displayed;
     }
-    async function loadHistory(restoring) {
+    async function loadHistory() {
       historyLoading = true; $('#clear-history').disabled = true;
       const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 10000);
       try {
@@ -193,8 +199,8 @@
         }
         const records = data && (Array.isArray(data.items) ? data.items : data.history);
         if (!Array.isArray(records)) throw new Error('历史记录格式异常。');
-        const count = renderHistory(records, restoring); historyAvailable = true;
-        $('#history-state').textContent = count ? `已加载 ${count} 条历史消息（最近 50 条）` : '当前会话暂无已保存的历史消息。';
+        historyAvailable = true;
+        return records;
       } catch (error) {
         historyAvailable = false; $('#history-state').textContent = error.name === 'AbortError' ? '历史加载超时，本页仍可提交查询。' : '历史暂时不可用，本页仍可提交查询。';
       } finally { clearTimeout(timer); historyLoading = false; $('#clear-history').disabled = busy || !historyAvailable; }
@@ -468,7 +474,7 @@
     function readSavedTask() {
       const raw = storageRead('sessionStorage', ACTIVE_KEY); if (!raw) return null;
       let saved; try { saved = JSON.parse(raw); } catch (_) { storageWrite('sessionStorage', ACTIVE_KEY, null); return null; }
-      if (!saved || !sameMode(saved.session_id) || !uuidPattern.test(saved.query_id) || typeof saved.question !== 'string' || saved.question.length > 4000 || saved.stream !== true) { storageWrite('sessionStorage', ACTIVE_KEY, null); return null; }
+      if (!saved || saved.session_id !== sessionId || !sameMode(saved.session_id) || !uuidPattern.test(saved.query_id) || typeof saved.question !== 'string' || saved.question.length > 4000 || saved.stream !== true) { storageWrite('sessionStorage', ACTIVE_KEY, null); return null; }
       return saved;
     }
     function restoreTask(saved) {
@@ -477,17 +483,58 @@
       const task = {sessionId, queryId: saved.query_id, question: saved.question, stream: saved.stream, view: createConversation(saved.question), seen: new Set(), source: null, retryTimer: null};
       streamToggle.checked = saved.stream; feedback('正在恢复上次任务的处理进度…'); connectTask(task);
     }
+    async function shouldRestore(saved, records) {
+      if (!saved) return false;
+      if (records.some(row => belongsToTask(row, saved) && row.role === 'assistant')) {
+        storageWrite('sessionStorage', ACTIVE_KEY, null);
+        return false;
+      }
+      const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        const response = await fetch(`/stream/${encodeURIComponent(sessionId)}?query_id=${encodeURIComponent(saved.query_id)}`,
+          {method:'HEAD', cache:'no-store', signal:controller.signal});
+        if (response.status === 204) return true;
+        if ([401, 403, 404, 410, 422].includes(response.status)) {
+          storageWrite('sessionStorage', ACTIVE_KEY, null);
+          feedback('上次任务不可恢复，可重新提问。', true);
+          return false;
+        }
+      } catch (_) {
+        // 临时断网不清除恢复标记，保留下一次刷新机会。
+      } finally { clearTimeout(timer); }
+      feedback('暂时无法确认上次任务，请稍后重试。', true);
+      return null;
+    }
     async function initializePage() {
-      const saved = readSavedTask(); if (saved) { sessionId = saved.session_id; storageWrite('localStorage', SESSION_KEY, sessionId); }
+      const saved = readSavedTask();
       setBusy(true); send.textContent = '加载历史…';
-      try { await loadHistory(saved); } finally { setBusy(false); }
-      if (saved) restoreTask(saved);
+      try {
+        const records = await loadHistory() || [];
+        const restoring = await shouldRestore(saved, records) ? saved : null;
+        const count = renderHistory(records, restoring);
+        if (historyAvailable) $('#history-state').textContent = count ? `已加载 ${count} 条历史消息（最近 50 条）` : '当前会话暂无已保存的历史消息。';
+        if (restoring) restoreTask(restoring);
+      } finally { if (!active) setBusy(false); }
     }
     $('#query-form').addEventListener('submit', submitQuestion);
     question.addEventListener('input', () => { $('#count').textContent = String(question.value.length); });
     question.addEventListener('compositionstart', () => { composing = true; }); question.addEventListener('compositionend', () => { composing = false; });
     question.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !composing && event.keyCode !== 229) { event.preventDefault(); if (!busy) $('#query-form').requestSubmit(); } });
-    $('#retry').addEventListener('click', () => { if (disconnected && !busy) { disconnected.seen.clear(); disconnected.view.hasDelta = false; disconnected.view.answer.textContent = '正在恢复任务进度…'; disconnected.view.nodeRows.clear(); disconnected.view.steps.replaceChildren(); connectTask(disconnected); } });
+    $('#retry').addEventListener('click', async () => {
+      if (!disconnected || busy) return;
+      const task = disconnected, saved = readSavedTask();
+      if (saved && saved.query_id === task.queryId) {
+        // 手动恢复与页面刷新共用归档优先、校验后订阅的流程。
+        location.reload();
+        return;
+      }
+      setBusy(true);
+      const valid = await shouldRestore({query_id: task.queryId}, []);
+      if (valid === null) { setBusy(false); return; }
+      if (!valid) { disconnected = null; $('#retry').hidden = true; setBusy(false); return; }
+      task.seen.clear(); task.view.hasDelta = false; task.view.answer.textContent = '正在恢复任务进度…';
+      task.view.nodeRows.clear(); task.view.steps.replaceChildren(); connectTask(task);
+    });
     $('#clear-history').addEventListener('click', clearHistory);
     $('#api-check').addEventListener('click', () => { checkApiConnection({manual:true}); });
     window.addEventListener('online', () => { checkApiConnection(); });
@@ -554,7 +601,8 @@
     $('#mem-retry').onclick=async()=>{try{await memoryRequest('/memories/retry',{method:'POST'});refreshMemories();}catch(e){feedback(e.message,true);}};
     $('#customer-panel').ontoggle=()=>{if($('#customer-panel').open)refreshMemories();};
     $('#new-chat').onclick=()=>{
-      if(busy||active||disconnected)return;
+      if(busy||active)return;
+      storageWrite('sessionStorage',ACTIVE_KEY,null);
       storageWrite('localStorage',SESSION_KEY,newSessionId());location.reload();
     };
     initializePage();

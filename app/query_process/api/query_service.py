@@ -15,7 +15,7 @@ import traceback
 from typing import Annotated, AsyncIterator, Awaitable, Callable
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, FastAPI, Header, HTTPException, Path as APIPath, Query, Request
+from fastapi import APIRouter, FastAPI, Header, HTTPException, Path as APIPath, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
@@ -538,6 +538,13 @@ class QueryService:
                         query.query_id, time.monotonic() - query.started)
             _run_id.reset(token)
 
+    def can_replay(self, session_id: str, query_id: str) -> bool:
+        """只探测当前会话尚可回放的流式任务，不分配订阅或延长有效期。"""
+        self._prune()
+        session = self._sessions.get(session_id)
+        query = session.queries.get(query_id) if session else None
+        return bool(query and query.stream)
+
     def subscribe(self, session_id: str, query_id: str | None = None,
                   last_event_id: str | None = None) -> AsyncIterator[str]:
         """先验证会话/任务/游标与订阅配额，再返回独立回放迭代器。"""
@@ -702,6 +709,16 @@ async def post_query(payload: QueryRequest, request: Request):
                   "SERVICE_STOPPED": 503}.get(result.get("error_code"), 500)
     logger.info("[post_query] 非流式返回 | HTTP状态=%d | 结果状态=%s", status, result["status"])
     return JSONResponse(result, status_code=status)
+
+
+@router.head("/stream/{session_id}")
+async def probe_stream(session_id: SessionId, request: Request, query_id: UUID):
+    """刷新恢复前按 SSE 相同的会话权限核验任务，不回传内容。"""
+    from app.customer_memory.api import check_session
+    await check_session(request, session_id)
+    available = request.app.state.query_service.can_replay(session_id, str(query_id))
+    logger.info("[probe_stream] 流式任务可回放=%s", available)
+    return Response(status_code=204 if available else 404, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/stream/{session_id}")

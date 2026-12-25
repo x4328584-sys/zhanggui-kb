@@ -49,3 +49,9 @@ DELETE 只删除该 session_id，返回 message=`History cleared`、deleted_coun
 ## 日志与验证
 
 记录接收、条数、任务状态和耗时；不记录请求正文、历史文本、答案、数据库 URI 或原始错误。验证入口为 Web、history、SSE transport 三个测试脚本。当前任务缓冲只支持单 worker；历史有 Mongo 持久化，但活动任务与 SSE 缓冲重启后丢失。
+
+## 刷新前探测流式任务
+
+`probe_stream` 接受 `HEAD /stream/{session_id}?query_id=…`。必填 UUID，先复用 SSE 的会话授权，再由 `QueryService.can_replay` 清理过期缓存并核对当前会话下该任务是否为可回放的流式记录。可用返回 204，任务不存在或非流式返回 404，响应无正文且禁止缓存。不占用订阅配额，不为探测延长任务有效期。GET 订阅仍独立校验权限和游标。日志只记是否可回放。
+
+运行 `.venv/Scripts/python.exe -X utf8 tests/run_offline_checks.py --only check_query_web_service.py`，使用 TestClient 与替身验证授权拒绝、跨会话、缺少编号、非流式和重复探测。线上反向代理是否转发 HEAD 仍需部署时核对。
