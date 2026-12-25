@@ -1,0 +1,7 @@
+# QueryService：父子进度隔离
+
+输入runner发出的progress；带subquery_id的子任务状态只缓冲进SSE，不把父node加入done_list或移出running_list。父级完成仍接受runner的显式列表。
+
+仍保留每轮query_id、事件序号、回放、缓冲上限与单个FINAL。子题不调用submit，不产生新的用户消息；助手历史由整轮完成统一保存。
+
+DEBUG沿用事件类型和序号日志。离线验证通过调用真实_emit确认子题completed时父执行器保持running；旧API/SSE/历史回归保持原合同。

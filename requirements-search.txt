@@ -1,0 +1,5 @@
+# Official MCP client used by the async Bailian search node.
+mcp==1.30.0
+jsonschema>=4.20,<5
+# Async Chat Completions/SSE for the answer output node.
+httpx>=0.28,<1

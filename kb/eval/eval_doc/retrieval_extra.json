@@ -1,0 +1,421 @@
+[
+  {
+    "id": "P01",
+    "split": "dev",
+    "group": "打印机",
+    "question": "PixLab B5 首次配网时没找到打印机，网络状态键要按多久、看到什么灯光才能再试？",
+    "item_names": [
+      "HUAWEI PixLab B5"
+    ],
+    "evidence": [
+      {
+        "item_name": "HUAWEI PixLab B5",
+        "source_chunk_id": "eab455dcad1a0165598118d7",
+        "quote": "请长按网络状态键 3 秒以上，网络状态键白色闪烁后，再次配置"
+      }
+    ]
+  },
+  {
+    "id": "P02",
+    "split": "dev",
+    "group": "打印机",
+    "question": "奔图 P3030D 清掉纸盒里的卡纸后，怎样让它自动恢复打印？",
+    "item_names": [
+      "Pantum P3030D"
+    ],
+    "evidence": [
+      {
+        "item_name": "Pantum P3030D",
+        "source_chunk_id": "3871b049d84e383ceae8e187",
+        "quote": "请将纸盒重新装入打印机，开合前盖，打印机将自动恢复打印"
+      }
+    ]
+  },
+  {
+    "id": "P03",
+    "split": "holdout",
+    "group": "打印机",
+    "question": "M7208W Pro 如何手动取消身份证双面复印？",
+    "item_names": [
+      "M7208W Pro"
+    ],
+    "evidence": [
+      {
+        "item_name": "M7208W Pro",
+        "source_chunk_id": "059f286dbf97ee01e3afff82",
+        "quote": "手动取消身份证双面复印功能，长按 电源键 1 秒以上"
+      }
+    ]
+  },
+  {
+    "id": "P04",
+    "split": "holdout",
+    "group": "打印机",
+    "question": "Z35 卡纸时首先应该用什么功能，纸盒拉出多少、上盖怎么操作？",
+    "item_names": [
+      "Z35打印机"
+    ],
+    "evidence": [
+      {
+        "item_name": "Z35打印机",
+        "source_chunk_id": "aa3a5772a724084139a25bf6",
+        "quote": "卡纸时请首先使用自动强排功能。先拉出1/3纸盒，按下上盖按钮开关上盖，机器将自动排纸"
+      }
+    ]
+  },
+  {
+    "id": "P05",
+    "split": "dev",
+    "group": "打印机",
+    "question": "在 Windows 上使用 LJ2680DN，驱动里调高打印分辨率会怎样影响耗时？",
+    "item_names": [
+      "LJ2680DN"
+    ],
+    "evidence": [
+      {
+        "item_name": "LJ2680DN",
+        "source_chunk_id": "c96bb66a008c6c97a80ecb84",
+        "quote": "分辨率越高，打印文档所需的时间就越长"
+      }
+    ]
+  },
+  {
+    "id": "N01",
+    "split": "dev",
+    "group": "网络设备",
+    "question": "LA2608 室内无线网关通过哪种网络连接运营商的无线控制器？",
+    "item_names": [
+      "H3C LA2608 室内无线网关"
+    ],
+    "evidence": [
+      {
+        "item_name": "H3C LA2608 室内无线网关",
+        "source_chunk_id": "2b1bedb6bba39a93fbad7ed4",
+        "quote": "LA2608 需要通过 3G/4G 网络连接到运营商无线控制器"
+      }
+    ]
+  },
+  {
+    "id": "N02",
+    "split": "holdout",
+    "group": "网络设备",
+    "question": "NER214W 默认的无线网络模式是什么，兼容哪几种客户端？",
+    "item_names": [
+      "H3C NER214W 路由器"
+    ],
+    "evidence": [
+      {
+        "item_name": "H3C NER214W 路由器",
+        "source_chunk_id": "efd308645db105ddd8735224",
+        "quote": "缺省情况下，无线网络模式为b+g+n模式，可以支持b、g、n三种工作模式的无线客户端"
+      }
+    ]
+  },
+  {
+    "id": "N03",
+    "split": "dev",
+    "group": "网络设备",
+    "question": "NR-1200W 在哪个菜单可以设置通过 NTP 自动获取时间？",
+    "item_names": [
+      "H3C NR-1200W"
+    ],
+    "evidence": [
+      {
+        "item_name": "H3C NR-1200W",
+        "source_chunk_id": "0b626b4aa950130b1dbc0670",
+        "quote": "设备管理→基本管理→时间设置"
+      },
+      {
+        "item_name": "H3C NR-1200W",
+        "source_chunk_id": "0b626b4aa950130b1dbc0670",
+        "quote": "通过 NTP 服务器来自动获取系统时间"
+      }
+    ]
+  },
+  {
+    "id": "N04",
+    "split": "holdout",
+    "group": "网络设备",
+    "question": "H3C MSR-XS 系列路由器在网页中恢复出厂配置，先进入哪个菜单？",
+    "item_names": [
+      "H3C MSR-XS 系列路由器"
+    ],
+    "evidence": [
+      {
+        "item_name": "H3C MSR-XS 系列路由器",
+        "source_chunk_id": "2d572d7f6f09caa9947216ad",
+        "quote": "单击导航树中[系统工具/配置管理]菜单项"
+      }
+    ]
+  },
+  {
+    "id": "N05",
+    "split": "dev",
+    "group": "网络设备",
+    "question": "ER2100 恢复出厂设置后会自动重启吗？重启期间要注意什么？",
+    "item_names": [
+      "H3C ER2100"
+    ],
+    "evidence": [
+      {
+        "item_name": "H3C ER2100",
+        "source_chunk_id": "caba4192504c42085c0e8c19",
+        "quote": "恢复出厂设置后，路由器将会重新启动。在此期间请勿断开设备的电源"
+      }
+    ]
+  },
+  {
+    "id": "D01",
+    "split": "dev",
+    "group": "电脑与平板",
+    "question": "MateBook B3-420 用 F10 恢复出厂，桌面和下载目录里的文件还能保留吗？",
+    "item_names": [
+      "HUAWEI MateBook B3-420"
+    ],
+    "evidence": [
+      {
+        "item_name": "HUAWEI MateBook B3-420",
+        "source_chunk_id": "0ab3a5ca7a7cfb90eb1b3033",
+        "quote": "系统恢复出厂会删除 C 盘中数据（也包含桌面文件、下载、文档等个人数据）"
+      }
+    ]
+  },
+  {
+    "id": "D02",
+    "split": "dev",
+    "group": "电脑与平板",
+    "question": "MateBook B3-430 开了护眼模式后屏幕偏黄，是否正常？",
+    "item_names": [
+      "HUAWEI MateBook B3-430"
+    ],
+    "evidence": [
+      {
+        "item_name": "HUAWEI MateBook B3-430",
+        "source_chunk_id": "e86b1b7ad4b364d8667d1e22",
+        "quote": "开启护眼模式后，屏幕显示偏黄为正常现象"
+      }
+    ]
+  },
+  {
+    "id": "D03",
+    "split": "holdout",
+    "group": "电脑与平板",
+    "question": "华为平板 C3 截屏图片默认存在哪里？",
+    "item_names": [
+      "华为平板 C3"
+    ],
+    "evidence": [
+      {
+        "item_name": "华为平板 C3",
+        "source_chunk_id": "6755897f467f1c8981108ecd",
+        "quote": "截屏图片默认保存在图库中"
+      }
+    ]
+  },
+  {
+    "id": "D04",
+    "split": "dev",
+    "group": "电脑与平板",
+    "question": "MateBook B5-430 上 Fn 键的灯亮了，F1、F2 现在是什么模式？",
+    "item_names": [
+      "HUAWEI MateBook B5-430"
+    ],
+    "evidence": [
+      {
+        "item_name": "HUAWEI MateBook B5-430",
+        "source_chunk_id": "28e4dee171b82e5848e97c4c",
+        "quote": "Fn 键指示灯亮起，表示已将 F1、F2 等键锁定为功能键模式"
+      }
+    ]
+  },
+  {
+    "id": "X01",
+    "split": "dev",
+    "group": "跨型号",
+    "question": "奔图 P3030D 和 P3500 的 A4 打印速度分别是多少，哪台快？",
+    "item_names": [
+      "Pantum P3030D",
+      "Pantum P3500"
+    ],
+    "evidence": [
+      {
+        "item_name": "Pantum P3030D",
+        "source_chunk_id": "61d3b93e16109e17f30cb5bb",
+        "quote": "A4</td><td>30ppm"
+      },
+      {
+        "item_name": "Pantum P3500",
+        "source_chunk_id": "1b207ec07ac6abb7208c65a6",
+        "quote": "A4 33ppm/Letter 35ppm"
+      }
+    ]
+  },
+  {
+    "id": "X02",
+    "split": "holdout",
+    "group": "跨型号",
+    "question": "联想 LJ2268W 与 M7268W 用 A4 短边进纸时，每分钟打印页数一样吗？请分别列出。",
+    "item_names": [
+      "LJ2268/LJ2268W",
+      "M7268/M7268W"
+    ],
+    "evidence": [
+      {
+        "item_name": "LJ2268/LJ2268W",
+        "source_chunk_id": "0d0d0e655e86ad4b71abb5ea",
+        "quote": "每分钟 22 页（A4 短边进纸）"
+      },
+      {
+        "item_name": "M7268/M7268W",
+        "source_chunk_id": "a1e9ff1d72d6a250bb7dcaef",
+        "quote": "每分钟 22 页（A4 短边进纸）"
+      }
+    ]
+  },
+  {
+    "id": "X03",
+    "split": "dev",
+    "group": "跨型号",
+    "question": "MateBook B3-420 与 B3-430 的触摸板三指左右滑动分别是什么功能？",
+    "item_names": [
+      "HUAWEI MateBook B3-420",
+      "HUAWEI MateBook B3-430"
+    ],
+    "evidence": [
+      {
+        "item_name": "HUAWEI MateBook B3-420",
+        "source_chunk_id": "0fb57b6115688a6be5fd51fe",
+        "quote": "三指左右滑动:切换应用"
+      },
+      {
+        "item_name": "HUAWEI MateBook B3-430",
+        "source_chunk_id": "b39868e04fe4996b1ca99ea7",
+        "quote": "三指左右滑动:切换应用"
+      }
+    ]
+  },
+  {
+    "id": "X04",
+    "split": "holdout",
+    "group": "跨型号",
+    "question": "MateStation B515 和 MateStation S 12代酷睿版分别需按住电源键多久才能强制关机，未保存的数据有何风险？",
+    "item_names": [
+      "HUAWEI MateStation B515",
+      "HUAWEI MateStation S 12代酷睿版"
+    ],
+    "evidence": [
+      {
+        "item_name": "HUAWEI MateStation B515",
+        "source_chunk_id": "11008730b99a24ce58382a04",
+        "quote": "电源键 10 秒以上，可强制关机。强制关机会导致未保存的数据丢失"
+      },
+      {
+        "item_name": "HUAWEI MateStation S 12代酷睿版",
+        "source_chunk_id": "6d53dda27733bcd032195c35",
+        "quote": "电源键 10 秒以上，可强制关机。强制关机会导致未保存的数据丢失"
+      }
+    ]
+  },
+  {
+    "id": "L01",
+    "split": "dev",
+    "group": "口语",
+    "question": "结合我家客厅的面积，华为显示器 B3-241H 的说明书中安装底座支架前要注意什么？",
+    "item_names": [
+      "华为显示器 B3-241H"
+    ],
+    "evidence": [
+      {
+        "item_name": "华为显示器 B3-241H",
+        "source_chunk_id": "0e9cdbc2c3042d3a93057ef9",
+        "quote": "显示器背部安装支架处无铁件等物件吸附，否则可能造成电路短路"
+      }
+    ]
+  },
+  {
+    "id": "L02",
+    "split": "dev",
+    "group": "口语",
+    "question": "我这台 PixLab B5 上卡纸那个灯红了，这是怎么回事，要怎么弄？",
+    "item_names": [],
+    "evidence": [
+      {
+        "item_name": "HUAWEI PixLab B5",
+        "source_chunk_id": "2fd9babf4d59ecd493c41a0a",
+        "quote": "卡纸指示灯卡纸时会显示红灯，请您检查卡纸位置，小心拿出被卡纸张"
+      }
+    ]
+  },
+  {
+    "id": "L03",
+    "split": "holdout",
+    "group": "口语",
+    "question": "华为平板 C3 能不能在桌面上放个图标，点一下就把屏幕锁上？从哪儿加？",
+    "item_names": [],
+    "evidence": [
+      {
+        "item_name": "华为平板 C3",
+        "source_chunk_id": "7d216dcf40951058c3324861",
+        "quote": "点击窗口小工具，将一键锁屏快捷图标添加到主屏幕"
+      }
+    ]
+  },
+  {
+    "id": "L04",
+    "split": "dev",
+    "group": "口语",
+    "question": "P3030D 打东西声音有点大，开安静一点的模式会不会变慢呀？",
+    "item_names": [],
+    "evidence": [
+      {
+        "item_name": "Pantum P3030D",
+        "source_chunk_id": "fe9592c7c3c5308fbdda44ea",
+        "quote": "设置静音打印，可减小打印噪音，但打印速度将会有所降低"
+      }
+    ]
+  },
+  {
+    "id": "U01",
+    "split": "dev",
+    "group": "无答案",
+    "question": "MateBook B3-430 屏幕的峰值亮度具体是多少尼特？",
+    "item_names": [
+      "HUAWEI MateBook B3-430"
+    ],
+    "evidence": [],
+    "absent_fact": "峰值亮度的尼特数"
+  },
+  {
+    "id": "U02",
+    "split": "holdout",
+    "group": "无答案",
+    "question": "NER214W 手册保证无线信号能覆盖多少平方米？",
+    "item_names": [
+      "H3C NER214W 路由器"
+    ],
+    "evidence": [],
+    "absent_fact": "保证覆盖的具体面积"
+  },
+  {
+    "id": "U03",
+    "split": "holdout",
+    "group": "无答案",
+    "question": "Z35 打印机的原装粉盒在说明书里标的建议零售价是多少元？",
+    "item_names": [
+      "Z35打印机"
+    ],
+    "evidence": [],
+    "absent_fact": "原装粉盒的建议零售价"
+  },
+  {
+    "id": "U04",
+    "split": "dev",
+    "group": "无答案",
+    "question": "LA2608 这本手册注明整机免费保修多少个月？",
+    "item_names": [
+      "H3C LA2608 室内无线网关"
+    ],
+    "evidence": [],
+    "absent_fact": "免费保修期限"
+  }
+]

@@ -1,0 +1,7 @@
+# node_execute_query_plan：节点入口
+
+输入共享WorkflowState和可选Runtime[QueryContext]；输出execute_query_plan的局部更新。只把运行上下文的emit传给执行器，不在共享状态中存客户端或回调。
+
+显式stub返回空执行结果和节点轨迹，不调用外部资源。正式模式复用隔离执行器；历史、模型最终增量和FINAL仍由父答案节点及服务层负责。
+
+装饰器提供开始、结束耗时和脱敏失败位置。注册测试检查stub零网络与输入不变；执行测试检查真实LangGraph复杂分支。

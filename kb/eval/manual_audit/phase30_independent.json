@@ -1,0 +1,260 @@
+{
+  "cases": [
+    {
+      "group": "primary",
+      "kind": "single",
+      "items": [
+        "华为擎云 W515y"
+      ],
+      "query": "机器标签是华为擎云 W515y，电源指示灯有哪些状态？"
+    },
+    {
+      "group": "primary",
+      "kind": "single",
+      "items": [
+        "华为擎云 W515y"
+      ],
+      "query": "w515Y 前面板哪个孔是插耳麦的？"
+    },
+    {
+      "group": "primary",
+      "kind": "single",
+      "items": [
+        "华为擎云 W585"
+      ],
+      "query": "手头是华为擎云 W585。进 BIOS 要在哪个时机按键，用哪颗键？"
+    },
+    {
+      "group": "primary",
+      "kind": "single",
+      "items": [
+        "华为擎云 W585"
+      ],
+      "query": "W585 的电源菜单里该选哪一项，才能把机器彻底关掉？"
+    },
+    {
+      "group": "primary",
+      "kind": "single",
+      "items": [
+        "华为擎云 W585y"
+      ],
+      "query": "前台工位刚领了一套有线键鼠，华为擎云 W585y 要怎么接？"
+    },
+    {
+      "group": "primary",
+      "kind": "single",
+      "items": [
+        "华为擎云 W585y"
+      ],
+      "query": "打扫机箱时，w585Y 的散热孔附近有哪些清洁注意事项？"
+    },
+    {
+      "group": "primary",
+      "kind": "pair",
+      "items": [
+        "华为擎云 W515y",
+        "华为擎云 W585"
+      ],
+      "query": "请教一下，华为擎云 W515y 的网线插口和华为擎云 W585 的网线插口分别在哪个位置？"
+    },
+    {
+      "group": "primary",
+      "kind": "pair",
+      "items": [
+        "华为擎云 W585",
+        "华为擎云 W515y"
+      ],
+      "query": "负责机房维护，想核对 W585 和 W515y 第一次开机的操作顺序有哪些区别。"
+    },
+    {
+      "group": "primary",
+      "kind": "pair",
+      "items": [
+        "华为擎云 W515y",
+        "华为擎云 W585y"
+      ],
+      "query": "要给两台机器接耳机，华为擎云 W515y 跟 W585y 各自应该用哪个接口？"
+    },
+    {
+      "group": "primary",
+      "kind": "pair",
+      "items": [
+        "华为擎云 W585y",
+        "华为擎云 W515y"
+      ],
+      "query": "帮忙查下 W585y 的前置 USB 接口与 W515y 的前置 USB 接口一样吗？"
+    },
+    {
+      "group": "primary",
+      "kind": "pair",
+      "items": [
+        "华为擎云 W585",
+        "华为擎云 W585y"
+      ],
+      "query": "对比一下华为擎云 W585 与华为擎云 W585y，键盘在启动时进 BIOS 分别要按哪个键？"
+    },
+    {
+      "group": "primary",
+      "kind": "pair",
+      "items": [
+        "华为擎云 W585y",
+        "华为擎云 W585"
+      ],
+      "query": "不是要买新机器。W585y 和 W585 的外接屏接线方法有什么区别？"
+    },
+    {
+      "group": "primary",
+      "kind": "guard",
+      "items": [],
+      "query": "同事说这台是戴尔 W515y，可我不确定品牌，能帮忙查一下怎么拆机吗？"
+    },
+    {
+      "group": "primary",
+      "kind": "guard",
+      "items": [],
+      "query": "铭牌上写着华为擎云 W585 Pro，想查这款的端口布局，能帮忙确认吗？"
+    },
+    {
+      "group": "primary",
+      "kind": "guard",
+      "items": [],
+      "query": "两张标签分别是 W585 和 W585y，我没弄清手边是哪台。先帮我确认该查哪台，可以吗？"
+    },
+    {
+      "group": "primary",
+      "kind": "guard",
+      "items": [],
+      "query": "W515y、W585 和 W599z 的电源线接口分别在哪？第三台的型号我可能记错了。"
+    },
+    {
+      "group": "extended",
+      "kind": "single",
+      "items": [
+        "华为擎云 B530"
+      ],
+      "query": "值班室的是华为擎云 B530，我要用有线网络，该把线接到哪里？"
+    },
+    {
+      "group": "extended",
+      "kind": "single",
+      "items": [
+        "华为擎云 B730"
+      ],
+      "query": "B730 刚装好，第一次启动该按什么顺序接电和开机？"
+    },
+    {
+      "group": "extended",
+      "kind": "single",
+      "items": [
+        "华为擎云 L540x"
+      ],
+      "query": "会议前想把画面送到大屏上，华为擎云 L540x 切换投影模式的快捷键怎么按？"
+    },
+    {
+      "group": "extended",
+      "kind": "single",
+      "items": [
+        "华为擎云 L540x"
+      ],
+      "query": "l540X 的投影模式选哪一项才能让两块屏幕显示完全相同的内容？"
+    },
+    {
+      "group": "extended",
+      "kind": "pair",
+      "items": [
+        "华为擎云 B530",
+        "华为擎云 B730"
+      ],
+      "query": "麻烦查查华为擎云 B530 的音频接口跟 B730 的音频接口分别能接哪些设备？"
+    },
+    {
+      "group": "extended",
+      "kind": "pair",
+      "items": [
+        "华为擎云 B730",
+        "华为擎云 B530"
+      ],
+      "query": "有两台主机要接网线，B730 与 B530 的网口位置有何不同？"
+    },
+    {
+      "group": "extended",
+      "kind": "pair",
+      "items": [
+        "华为擎云 B530",
+        "华为擎云 L540x"
+      ],
+      "query": "华为擎云 B530 和华为擎云 L540x 都要接 HDMI 线，两款各自该用哪个接口？"
+    },
+    {
+      "group": "extended",
+      "kind": "pair",
+      "items": [
+        "华为擎云 L540x",
+        "华为擎云 B730"
+      ],
+      "query": "想核对日常关机方式，L540x 与 B730 的电源菜单操作一样吗？"
+    },
+    {
+      "group": "extended",
+      "kind": "guard",
+      "items": [],
+      "query": "我只知道是华为擎云 B 系列，具体型号没看清。你能先帮我确认一下该用哪份手册吗？"
+    },
+    {
+      "group": "extended",
+      "kind": "guard",
+      "items": [],
+      "query": "标签写的是联想 L540x，品牌和型号可能有一个不对，怎么确认这台电脑的充电方法？"
+    },
+    {
+      "group": "extended",
+      "kind": "guard",
+      "items": [],
+      "query": "想查华为擎云 B730Z 的开机步骤，我写的型号能对应上吗？"
+    },
+    {
+      "group": "extended",
+      "kind": "guard",
+      "items": [],
+      "query": "别查 B530，我的机器是 B539X。能先核实型号再告诉我有哪些接口吗？"
+    },
+    {
+      "group": "control",
+      "kind": "series",
+      "items": [
+        "M7268/M7268W"
+      ],
+      "query": "准备统一采购耗材，M7268 和 M7268W 分别怎样更换粉盒？",
+      "variants": [
+        "M7268",
+        "M7268W"
+      ]
+    },
+    {
+      "group": "control",
+      "kind": "series",
+      "items": [
+        "联想至像 CM407/CM408"
+      ],
+      "query": "CM408 跟 CM407 的纸张卡在出纸口时，处理步骤有什么区别？",
+      "variants": [
+        "CM408",
+        "CM407"
+      ]
+    },
+    {
+      "group": "control",
+      "kind": "buy",
+      "items": [],
+      "query": "办公室要增配两台显示器，想要能升降又带 DP 接口的，有哪些型号推荐？",
+      "category": "显示器"
+    },
+    {
+      "group": "control",
+      "kind": "buy",
+      "items": [],
+      "query": "分店正在采购路由器，希望有无线接入也能接两条宽带，帮忙选一款。",
+      "category": "路由器"
+    }
+  ]
+}

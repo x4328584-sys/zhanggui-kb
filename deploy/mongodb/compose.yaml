@@ -1,0 +1,26 @@
+name: zhanggui-mongodb
+services:
+  mongodb:
+    image: mongo:8.0
+    container_name: zhanggui-mongodb
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "0.0.0.0:27017:27017"
+    volumes:
+      - mongodb-data:/data/db
+      - ./initialize.js:/docker-entrypoint-initdb.d/initialize.js:ro
+    command: ["mongod", "--auth", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.5"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping:1}).ok === 1 ? 0 : 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  mongodb-data:

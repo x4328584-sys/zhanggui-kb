@@ -1,0 +1,8 @@
+# Evaluator supplements for the project .venv. Keep the query stack on its tested core.
+ragas==0.2.15
+langchain-core==1.6.9
+langchain-openai==1.7.0
+# RAGAS 0.2 imports ChatVertexAI, removed from langchain-community 0.4.2.
+langchain-community==0.4.1
+datasets==5.0.1
+pandas==3.0.6

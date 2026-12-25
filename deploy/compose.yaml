@@ -1,0 +1,45 @@
+services:
+  mineru:
+    build: .
+    image: zhanggui-mineru:4.0.11-cpu
+    container_name: zhanggui-mineru
+    restart: unless-stopped
+    init: true
+    cpus: 6
+    mem_limit: 24g
+    shm_size: 2g
+    ports:
+      - "0.0.0.0:8000:8000"
+    environment:
+      MINERU_API_KEY: ${MINERU_API_KEY:?请先配置部署目录中的 .env}
+      MINERU_HOME: /models
+      MINERU_MODEL_SOURCE: local
+      MINERU_MODEL_SMALL_BACKEND: onnx
+      MINERU_INTRA_OP_NUM_THREADS: "4"
+      MINERU_INTER_OP_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "4"
+      OPENBLAS_NUM_THREADS: "4"
+      MINERU_PDF_RENDER_THREADS: "2"
+      MINERU_PROCESSING_WINDOW_SIZE: "8"
+    volumes:
+      - ./data/models:/models
+      - ./data/uploads:/data/uploads
+    command:
+      - sh
+      - -c
+      - 'exec mineru-kit api-server --host 0.0.0.0 --port 8000 --tier basic --concurrency 1 --upload-dir /data/uploads --api-key "$$MINERU_API_KEY"'
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,urllib.request; r=urllib.request.Request('http://127.0.0.1:8000/v1/health',headers={'Authorization':'Bearer '+os.environ['MINERU_API_KEY']}); urllib.request.urlopen(r,timeout=10).read()"
+      interval: 30s
+      timeout: 15s
+      start_period: 120s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

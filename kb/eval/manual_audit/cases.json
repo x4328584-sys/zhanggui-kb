@@ -1,0 +1,503 @@
+{
+  "snapshot": "68f241c0722bd30b1a51a5fd52f6b7a9dc8c86c04e28adbcd81febcac94de1a3",
+  "cases": [
+    {
+      "id": "T01",
+      "item": "华为显示器 B3-271Q",
+      "version": "995c652e47494e2aa3c15d326f60c914",
+      "query": "老电脑接上显示器没有画面，DP 协议默认版本是什么，可以改成哪个版本再试？",
+      "gold": [
+        {
+          "idx": 16,
+          "chunk": "1a69fe201e4e41fa5af9c5c4",
+          "terms": [
+            "DP1.4",
+            "DP1.2版本协议后尝试"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "T02",
+      "item": "华为擎云 P5 激光多功能一体机",
+      "version": "c527681635b34ed3be528f0a79c86154",
+      "query": "显示 E9 是哪里出了问题，取消键要按多久，屏幕会变成什么数字？",
+      "gold": [
+        {
+          "idx": 90,
+          "chunk": "882f6a6c0043c4025bf46636",
+          "terms": [
+            "E9扫描单元",
+            "8秒至数字键显示99"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "T03",
+      "item": "华为显示器 B3-211H",
+      "version": "cb156a7a76de4fc297bc144035fcf843",
+      "query": "开了节能后亮度怎么调不动了，这项功能出厂时开着吗？",
+      "gold": [
+        {
+          "idx": 12,
+          "chunk": "29aa54daac77de06e2f41bf9",
+          "terms": [
+            "此功能默认关闭",
+            "亮度等选项将无法设置"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "T04",
+      "item": "Pantum P3000 Series高速黑白激光打印机",
+      "version": "0ab4f1efaa874901bf9739d46d70398a",
+      "query": "橙黄色灯一直亮和闪烁各代表什么，要怎么区分低粉和碳粉盒异常？",
+      "gold": [
+        {
+          "idx": 117,
+          "chunk": "410950e8918d5209fd7694aa",
+          "terms": [
+            "粉量低报警",
+            "碳粉盒错误",
+            "橙黄)长亮"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "T05",
+      "item": "联想至像 CM407/CM408",
+      "version": "92ed53d37c924fa4a1a32ab17387d985",
+      "query": "提示我盖好打印头插槽上盖，电源键要按多久，盖好之后怎么恢复？",
+      "gold": [
+        {
+          "idx": 168,
+          "chunk": "1c88ac281202be34c15ec858",
+          "terms": [
+            "长按电源键3s以上",
+            "短按电源键开机"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "T06",
+      "item": "CS2610DNW",
+      "version": "c4ea6d5b31724cd18dc972522f74cb3a",
+      "query": "遇到自我诊断，重启之后得等多久才能用，跟哪个部件有关？",
+      "gold": [
+        {
+          "idx": 499,
+          "chunk": "fc800e917cd3bc0b2d58e568",
+          "terms": [
+            "自我诊断",
+            "定影单元",
+            "等待15分钟"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "S01",
+      "item": "HUAWEI MateBook B5-330",
+      "version": "453dea0a9fb14c9d9e55ac9fbc9079ed",
+      "query": "扩展坞接大屏能同时插 HDMI 和 VGA 吗？连好后热键模式按哪个键选投影？",
+      "gold": [
+        {
+          "idx": 23,
+          "chunk": "118be7dfef37d4468c0eab73",
+          "terms": [
+            "不能同时使用"
+          ],
+          "heading": ""
+        },
+        {
+          "idx": 24,
+          "chunk": "0c36a1f4bff535d17fe45343",
+          "terms": [
+            "F8键"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "S02",
+      "item": "HUAWEI PixLab B5",
+      "version": "14d30d6485a14c85aafd32499fba6fb2",
+      "query": "用手机给打印机配网，智慧生活在哪里检查更新，手机要靠多近才弹出连接窗口？",
+      "gold": [
+        {
+          "idx": 20,
+          "chunk": "b14f568c45f649ccf77c6d5c",
+          "terms": [
+            "检查应用更新"
+          ],
+          "heading": ""
+        },
+        {
+          "idx": 21,
+          "chunk": "a8b1cf3eb26e96f59ac2dfb7",
+          "terms": [
+            "30厘米内"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "S03",
+      "item": "LJ2268/LJ2268W",
+      "version": "b9643174bc7c4fcab9108be46eb0d438",
+      "query": "进纸托盘里纸张打印面朝哪边，70 克的纸一次能放多少张？",
+      "gold": [
+        {
+          "idx": 16,
+          "chunk": "cb6e13e4403ab9523b2a1562",
+          "terms": [
+            "打印面朝上"
+          ],
+          "heading": ""
+        },
+        {
+          "idx": 17,
+          "chunk": "dd1c2febec6e90d2e2367560",
+          "terms": [
+            "50张"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "S04",
+      "item": "Pantum P3030D",
+      "version": "dfe25783006e40338a606a8e9dde207e",
+      "query": "自动进纸盒的导纸板怎么对纸张尺寸，80 克纸最多放多少张，哪面朝下？",
+      "gold": [
+        {
+          "idx": 41,
+          "chunk": "e704e0801c98e7d8fc32d31e",
+          "terms": [
+            "大小卡槽"
+          ],
+          "heading": ""
+        },
+        {
+          "idx": 42,
+          "chunk": "f7aa3a275b85c8271a9f560e",
+          "terms": [
+            "朝下",
+            "250张"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "S05",
+      "item": "华为擎云 M272Q",
+      "version": "e06661649e6a4415b491fc06ea926056",
+      "query": "旋转升降支架版开箱后屏幕怎么摆，底座和支架先怎么固定？",
+      "gold": [
+        {
+          "idx": 6,
+          "chunk": "3de45dba7e0d7d878251727c",
+          "terms": [
+            "屏幕面朝桌面"
+          ],
+          "heading": ""
+        },
+        {
+          "idx": 7,
+          "chunk": "40012b33168ecec0c5734001",
+          "terms": [
+            "底座凸台",
+            "拧紧螺丝"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "S06",
+      "item": "华为擎云 HM740",
+      "version": "be8dc531788e46da883a89838931bf10",
+      "query": "哪个快捷键能进通知中心？单个应用指定始终显示时，系统横幅内容开关还能覆盖它吗？",
+      "gold": [
+        {
+          "idx": 51,
+          "chunk": "b40054daf88b794d301a1b3b",
+          "terms": [
+            "鸿蒙键+N"
+          ],
+          "heading": ""
+        },
+        {
+          "idx": 52,
+          "chunk": "a1fa051f56e7853fd7c80f0d",
+          "terms": [
+            "以应用内的设置为准"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "H01",
+      "item": "华为擎云 P5 激光多功能一体机",
+      "version": "c527681635b34ed3be528f0a79c86154",
+      "query": "KOS 电脑装完驱动后，用什么办法验证打印机可用？",
+      "gold": [
+        {
+          "idx": 18,
+          "chunk": "de671ee6702060c5a1ae8b25",
+          "terms": [
+            "打印测试页"
+          ],
+          "heading": "KOS 系统电脑"
+        }
+      ]
+    },
+    {
+      "id": "H02",
+      "item": "华为擎云 P5 激光多功能一体机",
+      "version": "c527681635b34ed3be528f0a79c86154",
+      "query": "中科方德系统装完后，怎么验证成功，还可以用哪个客户端扫描？",
+      "gold": [
+        {
+          "idx": 21,
+          "chunk": "112d1037d81a7fc9818e5a5a",
+          "terms": [
+            "打印测试页",
+            "华为打印客户端"
+          ],
+          "heading": "中科方德系统电脑"
+        }
+      ]
+    },
+    {
+      "id": "H03",
+      "item": "华为平板 C7",
+      "version": "39b992826b3e4874b479bd46c97373ac",
+      "query": "用相机扫物识百科时扫到了好几个目标，怎么切换结果，哪里能看更多信息？",
+      "gold": [
+        {
+          "idx": 191,
+          "chunk": "42f7bac35e929c8166e8280e",
+          "terms": [
+            "快速切换",
+            "服务卡片"
+          ],
+          "heading": "使用相机扫物识百科"
+        }
+      ]
+    },
+    {
+      "id": "H04",
+      "item": "华为平板 C5e",
+      "version": "10540b707c4d4126af64fcbc04c1695a",
+      "query": "外文随扫随译能处理图库里的老照片吗，结果能保存和分享吗？",
+      "gold": [
+        {
+          "idx": 81,
+          "chunk": "d82352e47bc8a70ababf4d16",
+          "terms": [
+            "图库中的图片进行翻译",
+            "分享和保存"
+          ],
+          "heading": "外文随扫随译"
+        }
+      ]
+    },
+    {
+      "id": "H05",
+      "item": "联想至像 Z1",
+      "version": "9d24dc97a57d4299a19edc3fea76ba06",
+      "query": "手动升级打印机固件的时候，界面上显示哪个英文词代表已经下载到机器里了？",
+      "gold": [
+        {
+          "idx": 93,
+          "chunk": "64351a8801bf93cf3346eb08",
+          "terms": [
+            "complete"
+          ],
+          "heading": "打印机固件升级"
+        }
+      ]
+    },
+    {
+      "id": "H06",
+      "item": "华为擎云 HM740",
+      "version": "be8dc531788e46da883a89838931bf10",
+      "query": "从 Windows 电脑迁移数据时，在旧电脑上是打开哪个程序，填哪台电脑显示的配对码？",
+      "gold": [
+        {
+          "idx": 66,
+          "chunk": "dd81e43a4c045e48a0faa0f1",
+          "terms": [
+            "PC克隆",
+            "新电脑上显示的配对码"
+          ],
+          "heading": "从 Windows 电脑迁移数据"
+        }
+      ]
+    },
+    {
+      "id": "R01",
+      "item": "CS2610DNW",
+      "version": "c4ea6d5b31724cd18dc972522f74cb3a",
+      "query": "同一台机器报超出限制和屏幕初始化失败，分别先检查哪项限制和什么触屏操作？",
+      "gold": [
+        {
+          "idx": 498,
+          "chunk": "1d623396372048d7a7d8a695",
+          "terms": [
+            "安全功能锁3.0"
+          ],
+          "heading": ""
+        },
+        {
+          "idx": 499,
+          "chunk": "fc800e917cd3bc0b2d58e568",
+          "terms": [
+            "触碰了触摸屏"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "R02",
+      "item": "CS2610DNW",
+      "version": "c4ea6d5b31724cd18dc972522f74cb3a",
+      "query": "网络菜单里有线地址在哪一项输入，组拥有者的 SSID 又从哪一栏查？",
+      "gold": [
+        {
+          "idx": 790,
+          "chunk": "d8ffdbe815baec59ab02111d",
+          "terms": [
+            "有线局域网",
+            "输入IP地址"
+          ],
+          "heading": ""
+        },
+        {
+          "idx": 791,
+          "chunk": "75f451c7438f619fe522335f",
+          "terms": [
+            "设备信息",
+            "组拥有者的SSID"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "R03",
+      "item": "M3070系列",
+      "version": "28bb803657384078bb22be0d57872e2d",
+      "query": "提示不能双面打印要检查哪两个位置，另外提示无墨粉时要先重装什么？",
+      "gold": [
+        {
+          "idx": 1171,
+          "chunk": "6db208f7f23c3d492d27b84a",
+          "terms": [
+            "设备后盖",
+            "双面纸盒"
+          ],
+          "heading": ""
+        },
+        {
+          "idx": 1172,
+          "chunk": "61d65cc5b40175fb87590a48",
+          "terms": [
+            "墨粉盒和硒鼓单元组件"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "R04",
+      "item": "M3070系列",
+      "version": "28bb803657384078bb22be0d57872e2d",
+      "query": "传真设置里怎么调整来电应答前响几声，又如何把内存里收到的传真打出来？",
+      "gold": [
+        {
+          "idx": 1333,
+          "chunk": "558d9ed08a0dac08c08a457e",
+          "terms": [
+            "振铃次数"
+          ],
+          "heading": ""
+        },
+        {
+          "idx": 1334,
+          "chunk": "d036b500ec17927ad0ebe2b8",
+          "terms": [
+            "打印内存中的文档"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "R05",
+      "item": "M3系列&T3&M3470系列",
+      "version": "b8193fe6f29944a5a97a75e9a46f7911",
+      "query": "M3 Plus 的网络设置里有线地址在哪填，Wi-Fi Direct 怎么把本机设成组拥有者？",
+      "gold": [
+        {
+          "idx": 817,
+          "chunk": "2505116fc0648f027173c8c7",
+          "terms": [
+            "有线局域网",
+            "输入IP地址"
+          ],
+          "heading": ""
+        },
+        {
+          "idx": 818,
+          "chunk": "b33f7bfcad40378bcd363213",
+          "terms": [
+            "组拥有者"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "R06",
+      "item": "M3系列&T3&M3470系列",
+      "version": "b8193fe6f29944a5a97a75e9a46f7911",
+      "query": "M3470DNW 的标准内存多少，连耗材一起有多重？",
+      "gold": [
+        {
+          "idx": 843,
+          "chunk": "be9bd4b96002881b9173e5cc",
+          "terms": [
+            "256MB"
+          ],
+          "heading": ""
+        },
+        {
+          "idx": 844,
+          "chunk": "2a672d03ae7b641a2f2aead7",
+          "terms": [
+            "10.1kg"
+          ],
+          "heading": ""
+        }
+      ]
+    }
+  ]
+}

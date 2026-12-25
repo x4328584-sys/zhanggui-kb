@@ -1,0 +1,156 @@
+"""无外部调用的办公需求、预算、更正、会话回顾和设备指代回归。"""
+import time
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from uuid import uuid4
+
+import mongomock
+from app.customer_memory import facts, lookup, review
+from app.customer_memory.store import Store
+from app.customer_memory.turn import handle
+from app.customer_memory.worker import Worker
+from app.query_process.dialogue.subjects import choose
+
+OWNER = "c"*64
+OTHER = "d"*64
+
+
+class Office(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.store = Store(mongomock.MongoClient().db.history)
+        engine = SimpleNamespace(recall=AsyncMock(return_value=[]))
+        self.mem = SimpleNamespace(store=self.store,engine=engine,worker=Worker(self.store,engine))
+        self.store.authorize_session(OWNER,"s",create=True)
+
+    def add(self,text,cat="buying_pref",source=None,scope=OWNER,legacy=False):
+        row = self.store.build(scope,cat,text,source or uuid4().hex)
+        if legacy:
+            row["slot"] = ""
+        self.store.insert(row)
+        return row
+
+    async def turn(self,q,snap=None):
+        return await handle(dict(memory_scope=OWNER,task_id=uuid4().hex,session_id="s",
+                            original_question=q,dialogue_state=snap or {}),self.mem,AsyncMock(
+                            side_effect=AssertionError("不应进入商品检索")))
+
+    def test_demands(self):
+        for q in ("我想要支持双面打印的打印机","我偏好大容量电池的笔记本","需要带无线功能的打印机",
+                  "我希望显示器支持竖屏","我更喜欢静音","预算3000元"):
+            self.assertTrue(facts.valid(q,"buying_pref"),q)
+        for q in ("20人办公室","办公室有20人","每月打印1000页","我们公司只接内网","我经常出差"):
+            self.assertTrue(facts.valid(q,"usage_env"),q)
+        self.assertTrue(facts.valid("我的打印机频繁卡纸","service_note"))
+        self.assertTrue(facts.valid("我在用华为擎云 P5 激光多功能一体机","owned_item"))
+        self.assertFalse(facts.valid("我在用的多功能一体机具备无线功能","owned_item"))
+        self.assertEqual(facts.candidates("把预算3000改成5000，我喜欢静音"),["我喜欢静音"])
+
+    def test_rejected(self):
+        for q in ("我记得这款支持自清洁","我在用的显示器支持4K","我想知道是否支持双面打印",
+                  "我想要这款它支持双面打印","我需要维修打印机","我偏好静音但是这台支持无线",
+                  "朋友刚买了显示器","我不再用这台","我已经退货了","打印机售价2000元",
+                  "今天促销价1999元","我的预算是电话13800000000","订单号13880000000",
+                  "如果预算5000元","我想要支持无线的打印机吗？","我不需要双面打印"):
+            self.assertFalse(facts.candidates(q),q)
+
+    def test_amounts(self):
+        for q in ("我的预算是3000元","预算 3500","我现在预算5000以内","预算调整到五千元"):
+            self.assertEqual(facts.slot("buying_pref",q),"budget:通用",q)
+        self.assertNotEqual(facts.budget_scope("打印机每台预算5000"),facts.budget_scope("打印机总预算5000"))
+        self.assertFalse(facts.budget_scope("研发部预算5000元"))
+        self.assertFalse(facts.budget_scope("我的预算是多少？"))
+        self.assertFalse(facts.budget_scope("重量不超过2kg"))
+        self.assertEqual(facts.budget_update("把预算3000改成5000")[0],"预算5000")
+
+    async def test_budget(self):
+        self.add("预算3000", legacy=True)
+        self.add("显示器预算2000")
+        self.add("我偏好大容量电池的笔记本")
+        self.add("预算4000",scope=OTHER)
+        self.assertIn("已更正",(await self.turn("预算5000"))["answer"])
+        self.assertEqual({x["fact_text"] for x in self.store.active(OWNER)},
+                         {"预算5000","显示器预算2000","我偏好大容量电池的笔记本"})
+        self.assertEqual(self.store.active(OTHER)[0]["fact_text"],"预算4000")
+        answer=(await self.turn("我的预算是多少钱？"))["answer"]
+        self.assertIn("5000",answer)
+        self.assertNotIn("3000",answer)
+        self.assertNotIn("电池",answer)
+        self.assertIn("未找到",(await self.turn("把预算3000改成8000"))["answer"])
+        self.assertIn("已更正",(await self.turn("把预算5000改成8000"))["answer"])
+        self.assertIn("8000",(await self.turn("我的预算是多少？"))["answer"])
+
+    async def test_ambiguity(self):
+        first=self.add("电脑预算7000")
+        second=self.add("打印机预算3000")
+        out=await self.turn("预算改为5000")
+        self.assertEqual(out["intent_status"],"needs_clarification")
+        self.assertEqual(len(self.store.active(OWNER)),2)
+        snap=out["dialogue_state"]
+        i=snap["pending"]["ids"].index(second["_id"])+1
+        self.assertIn("已更正",(await self.turn(f"第{i}条",snap))["answer"])
+        self.assertEqual({x["fact_text"] for x in self.store.active(OWNER)},{first["fact_text"],"打印机预算5000"})
+
+    def test_worker_replay(self):
+        old=self.add("打印机预算2000",legacy=True)
+        ts=int((time.time()+1)*1000)
+        for seq,n in ((1,4000),(0,3000),(1,4000)):
+            event={"_id":str(seq),"target":str(seq),"scope":OWNER}
+            self.store.history.insert_many([
+                {"role":"user","session_id":"s","query_id":str(seq),"ts":ts+seq},
+                {"role":"assistant","session_id":"s","query_id":str(seq),"memory_scope":OWNER,"memory_outbox":event}])
+            self.store.commit(event,[("buying_pref",f"打印机预算{n}")])
+        self.assertEqual([x["fact_text"] for x in self.store.active(OWNER)],["打印机预算4000"])
+        self.assertEqual(self.store.records.find_one({"_id":old["_id"]})["status"],"replaced")
+
+    def test_reference(self):
+        a,b,c = "华为擎云 HM740","联想至像 CS407","联想至像 Z1"
+        known = [("我在用"+a,True),("我们办公室在用"+b,True)]
+        query="我们办公室那台打印机怎么装纸？"
+        self.assertEqual(choose(query,["打印机"],[a,b,c],known),("owned",[b]))
+        self.assertEqual(choose("我之前那台电脑怎么开机？",[],[a,b,c],known),("owned",[a]))
+        for rows in (known+[("我买了"+c,True)],[(known[1][0],False)]):
+            self.assertEqual(choose(query,[],[a,b,c],rows),("ask",[]))
+        self.assertEqual(choose("我们办公室那台华为打印机怎么装纸？",[],[a,b,c],known),("ask",[]))
+        self.assertIsNone(lookup.select("打印机有什么要求？",[]))
+
+    async def test_review(self):
+        for i in range(24):
+            self.store.history.insert_many([
+                dict(role="user",session_id="s",query_id=str(i),text=f"话题{i+1}。",ts=i*10,item_names=["电脑A"]),
+                dict(role="assistant",session_id="s",query_id=str(i),text="机器答复",ts=i*10+1)])
+        for q,n in (("第一次问了什么",1),("我第一句说的是什么？",1),("我第十二次问了什么",12),
+                    ("我第一个问题是什么",1),("上一个问题是什么",24),
+                    ("我第 3 条说了什么",3),("上一句说了什么？",24)):
+            self.assertIn(f"话题{n}。",(await self.turn(q))["answer"])
+        self.assertIn("电脑A",(await self.turn("我们聊过哪些商品？"))["answer"])
+        self.assertIn("话题24",(await self.turn("总结一下这次对话"))["answer"])
+        self.assertIn("没有",(await self.turn("第25次问了什么"))["answer"])
+        self.assertIn("没有",review.answer(self.store,OTHER,"s","x",1))
+        self.assertIn("没有",review.answer(self.store,OWNER,"t","x",1))
+        self.assertNotIn("话题24",review.answer(self.store,OWNER,"s","23",-1))
+        self.mem.engine.recall.assert_not_called()
+        self.store.history.delete_many({"session_id":"s"})
+        self.assertIn("没有",(await self.turn("第一次问了什么"))["answer"])
+
+    async def test_review_invalidation(self):
+        row=self.add("打印机预算3000",source="old")
+        self.add("我喜欢双面打印",source="old")
+        self.store.history.insert_one(dict(role="user",session_id="s",query_id="old",ts=1,
+                text="打印机预算3000，我喜欢双面打印，电话13800000000"))
+        self.store.retire(OWNER,row["_id"])
+        q=await self.turn("我第一次问了什么")
+        self.assertIn("双面",q["answer"])
+        self.assertNotIn("3000",q["answer"])
+        self.assertNotIn("138",q["answer"])
+        self.assertFalse(q["memory_extract"])
+
+    async def test_private_lookup(self):
+        self.add("打印机预算3000")
+        self.assertNotIn("3000",(await self.turn("我的电脑预算是多少"))["answer"])
+        self.assertNotIn("3000",(await self.turn("打印机的售价是多少？"))["answer"])
+        self.assertIsNone(review.intent("显示器第一次开机需要做什么？"))
+
+
+if __name__ == "__main__":
+    unittest.main()

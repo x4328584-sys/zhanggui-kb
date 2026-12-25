@@ -1,0 +1,7 @@
+# merge_subquery_evidence：按题合并证据
+
+输入有序子题与各题结果；输出最多十份父级reranked_docs及evidence_coverage。按题轮转分配名额，避免一题大量高分文档挤掉其它题。
+
+本地按集合/主键/导入版本去重，网页按URL和片段正文哈希共同去重；同一网页的不同摘要不能互相替换。共享证据保留covered_subquery_ids及subquery_scores。supported只表示该题有检索候选，不代表全部细节已被证明；答案节点会依据实际上下文再次检查覆盖。failed/blocked不会贡献文档。
+
+INFO记录题数、去重后数量及有证据题数。`tests/check_multiquery_execution.py` merge_checks 验证跨题去重、评分归属、十条上限与公平名额。

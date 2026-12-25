@@ -1,0 +1,215 @@
+{
+  "snapshot": "68f241c0722bd30b1a51a5fd52f6b7a9dc8c86c04e28adbcd81febcac94de1a3",
+  "pairs": [
+    {
+      "id": "N01",
+      "item": "H3C ER2100",
+      "version": "1de41aeddc894ff3824b44ed07d6f84d",
+      "positive": "WAN 口表格里全双工模式的最高标称速率是多少 Mbps？",
+      "negative": "WAN 口开启 IPSec VPN 后实测的加密吞吐量是多少 Mbps？",
+      "exclude": "吞吐|加密速率|加密性能|vpn性能",
+      "anchor": "100m全双工",
+      "value": "100",
+      "unit": "mbps",
+      "gold": 1,
+      "refs": [
+        {
+          "index": 72,
+          "pk": 471139335283161204,
+          "chunk": "40882b6d199f4007b9c8f041"
+        }
+      ]
+    },
+    {
+      "id": "N02",
+      "item": "H3C NR-1200W",
+      "version": "7772659579f547c0ade5495075f1887b",
+      "positive": "产品简介里标出的无线传输速率是多少 Mbps？",
+      "negative": "产品简介有没有给出单个无线客户端实测的 TCP 吞吐量，是多少 Mbps？",
+      "exclude": "吞吐|tcp测速|tcp速率|单客户端|单终端",
+      "anchor": "无线传输速率",
+      "value": "1200",
+      "unit": "mbps",
+      "gold": 1,
+      "refs": [
+        {
+          "index": 34,
+          "pk": 471139335283157118,
+          "chunk": "79fbd35e590c9ab0e0094659"
+        }
+      ]
+    },
+    {
+      "id": "N03",
+      "item": "HUAWEI MateBook B3-430",
+      "version": "b19903c67fc64271a226d62d3de7c3d0",
+      "positive": "NFC 模块的工作电压是多少 V？",
+      "negative": "蓝牙模块的工作电压是多少 V？",
+      "exclude": "蓝牙.{0,20}电压|电压.{0,20}蓝牙|bluetooth.{0,20}电压",
+      "anchor": "nfc工作电压",
+      "value": "1.5",
+      "unit": "v",
+      "gold": 1,
+      "refs": [
+        {
+          "index": 45,
+          "pk": 471139335283155247,
+          "chunk": "e4846824265277a01aea8426"
+        }
+      ]
+    },
+    {
+      "id": "N04",
+      "item": "HUAWEI MateBook B3-520",
+      "version": "63c9405bada04a5081dce5368c552c74",
+      "positive": "前台没有软件运行时，电脑管家显示 CPU 功耗高于多少 W 就建议按文档优化？",
+      "negative": "这款机型 CPU 的最大睿频功耗是多少 W？",
+      "exclude": "睿频|功耗上限|最大功耗|峰值功耗|tdp",
+      "anchor": "cpu功耗",
+      "value": "3",
+      "unit": "w",
+      "gold": 1,
+      "refs": [
+        {
+          "index": 47,
+          "pk": 471139335283155306,
+          "chunk": "6cf2a3316495f13ff57ded84"
+        }
+      ]
+    },
+    {
+      "id": "N05",
+      "item": "HUAWEI MateBook B5-430",
+      "version": "6dc566633fa242fa9f922ad2bb0cddf7",
+      "positive": "接上电源后，要开启高能模式，电池电量要高于百分之几？",
+      "negative": "系统第一次弹出低电提示时，电池电量的具体百分比阈值是多少？",
+      "exclude": "低电提示.{0,16}\\d+%|\\d+%.{0,16}低电提示|低电量阈值|电量低于.{0,6}%时.{0,10}提示",
+      "anchor": "高能模式",
+      "value": "20",
+      "unit": "%",
+      "gold": 2,
+      "refs": [
+        {
+          "index": 17,
+          "pk": 471139335283162078,
+          "chunk": "47f7a472c6094b6d672e1c81"
+        },
+        {
+          "index": 29,
+          "pk": 471139335283162090,
+          "chunk": "2df1d9a185521145ec68b17d"
+        }
+      ]
+    },
+    {
+      "id": "N06",
+      "item": "HUAWEI MateStation B515",
+      "version": "28097ea32c404e06a657f4651bdf7685",
+      "positive": "存放设备及配件时，环境温度上限是多少摄氏度？",
+      "negative": "温度过高会引发故障，主机自动关机保护的具体温度阈值是多少摄氏度？",
+      "exclude": "过温|过热保护|温度阈值|关机温度|自动关机|温度保护",
+      "anchor": "存放设备",
+      "value": "45",
+      "unit": "°c",
+      "gold": 1,
+      "refs": [
+        {
+          "index": 15,
+          "pk": 471139335283150660,
+          "chunk": "d2e44bd8d80d054165450660"
+        }
+      ]
+    },
+    {
+      "id": "N07",
+      "item": "LJ2680DN",
+      "version": "a9338698e4bd488faff49b80aebe76f3",
+      "positive": "噪音等级表中静音模式打印的声压 LpAm 是多少 dB？",
+      "negative": "噪音等级表中深度休眠时的声压 LpAm 是多少 dB？",
+      "exclude": "深度休眠.{0,16}(?:db|声压)|(?:声压|lpam).{0,16}深度休眠",
+      "anchor": "打印(静音模式)",
+      "value": "45",
+      "unit": "db",
+      "gold": 1,
+      "refs": [
+        {
+          "index": 645,
+          "pk": 471139335283160492,
+          "chunk": "a5288865d1aa85228fe75246"
+        },
+        {
+          "index": 644,
+          "pk": 471139335283160491,
+          "chunk": "41bb5c2784cfc1fe8aac7018"
+        }
+      ]
+    },
+    {
+      "id": "N08",
+      "item": "M7268/M7268W",
+      "version": "d95d0675d39e4350b1ec9d4773e6d4c0",
+      "positive": "从计算机通过 WIA 扫描时，最大分辨率是多少 dpi？",
+      "negative": "不考虑软件插值，扫描传感器的原生光学分辨率是多少 dpi？",
+      "exclude": "光学分辨率|原生分辨率|物理分辨率|光学解析度|传感器分辨率",
+      "anchor": "wia",
+      "value": "600x600",
+      "unit": "dpi",
+      "gold": 1,
+      "refs": [
+        {
+          "index": 275,
+          "pk": 471139335283156160,
+          "chunk": "65061dd8dcf9fe399cc7ce6b"
+        }
+      ]
+    },
+    {
+      "id": "N09",
+      "item": "华为平板 C3",
+      "version": "0ef1580196674dff9d93681b86c8732c",
+      "positive": "开启外置存储卡自动备份，要达到多少电量百分比才会自动备份？",
+      "negative": "手动点击新建备份把数据存到外置存储卡，所需最低电量的百分比是多少？",
+      "exclude": "手动备份.{0,18}电量|新建备份.{0,18}电量|最低备份电量|备份电量",
+      "anchor": "自动备份",
+      "value": "75",
+      "unit": "%",
+      "gold": 1,
+      "refs": [
+        {
+          "index": 274,
+          "pk": 471139335283161830,
+          "chunk": "f3a835b587ea482569c6e738"
+        },
+        {
+          "index": 284,
+          "pk": 471139335283161840,
+          "chunk": "5c1d32c3a8d71f1b5b5d9e1c"
+        }
+      ]
+    },
+    {
+      "id": "N10",
+      "item": "华为擎云 L420x",
+      "version": "07f6e9a2febf415b82c5e976c477f1ab",
+      "positive": "长期存放设备时建议把电池电量维持在百分之几左右？",
+      "negative": "USB 端口对外供电自动停止时，本机剩余电量的百分比阈值是多少？",
+      "exclude": "反向充电|停止供电|对外供电|停止对外|usb供电阈值",
+      "anchor": "长期存放",
+      "value": "50",
+      "unit": "%",
+      "gold": 1,
+      "refs": [
+        {
+          "index": 34,
+          "pk": 471139335283162711,
+          "chunk": "9d464d64303fa19831415d23"
+        },
+        {
+          "index": 8,
+          "pk": 471139335283162685,
+          "chunk": "bc66201cc1793dc9896c519c"
+        }
+      ]
+    }
+  ]
+}

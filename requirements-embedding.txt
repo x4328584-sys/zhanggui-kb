@@ -1,0 +1,9 @@
+# BGE-M3 / Milvus client dependencies. Install torch with the matching GPU index.
+# RTX 5060 requires Blackwell-capable PyTorch and CUDA 12.8 or later.
+torch>=2.7,<2.12
+torchvision
+torchaudio
+pymilvus[model]>=2.6,<2.7
+FlagEmbedding==1.4.2
+transformers>=4.44.2,<5
+modelscope==1.40.2

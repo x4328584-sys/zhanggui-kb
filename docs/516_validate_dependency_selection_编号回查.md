@@ -1,0 +1,7 @@
+# validate_dependency_selection：编号回查
+
+输入模型的sufficient与snippet_ids、程序创建的片段列表、原文映射和直接依赖。只接受最多四个不重复且存在的编号。
+
+代码取回原文，再交validate_dependency_quotes校验每个依赖的来源及原文连续性。资料足以确定后续检索条件即可选择，不要求第一步已含最终答案；资料不足则空结果，禁止凭假设补齐。
+
+使用原文校验函数的计数日志，模型原始响应不记录。`tests/check_multiquery_execution.py`验证不存在编号被拒绝、短值可用、来源可回查，以及完整的两步调用顺序。

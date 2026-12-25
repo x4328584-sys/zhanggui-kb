@@ -1,0 +1,345 @@
+{
+  "snapshot": "68f241c0722bd30b1a51a5fd52f6b7a9dc8c86c04e28adbcd81febcac94de1a3",
+  "cases": [
+    {
+      "id": "T1",
+      "item": "GC251 DNS",
+      "version": "cf356917cede4f26b267a5da27f94f2b",
+      "query": "这款打印机的红色和黑色墨粉盒按手册分别能打多少张？",
+      "gold": [
+        {
+          "idx": 256,
+          "chunk": "175152656fdde625da8c70bb",
+          "terms": [
+            "红色墨粉盒1,500张",
+            "黑色墨粉盒3,000张"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "T2",
+      "item": "H3C NER214W 路由器",
+      "version": "6a18d2211f804c9fbf463c4e102dd4d1",
+      "query": "运行信息里的 WAN 口释放按钮是干什么的，哪些连接方式才会显示？",
+      "gold": [
+        {
+          "idx": 426,
+          "chunk": "59a22d0ab3d22da2beec98b0",
+          "terms": [
+            "动态获取到的IP地址",
+            "PPPoE、DHCP或PPP"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "T3",
+      "item": "M7208W Pro",
+      "version": "09cabac3a3e74d18b217c6097e068c93",
+      "query": "扫描马达故障时开始键灯亮不亮，电源键会以什么颜色和次数闪烁？",
+      "gold": [
+        {
+          "idx": 206,
+          "chunk": "87857a8d266b418a92ba558a",
+          "terms": [
+            "扫描马达故障",
+            "绿灯快闪1次,蓝灯快闪1次"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "T4",
+      "item": "Pantum P3500",
+      "version": "2f809657aaf544f7a83ae7120e569266",
+      "query": "菜单里面想打出 PCL 和 PS 字体清单，应该找哪个上级菜单，分别是哪两项？",
+      "gold": [
+        {
+          "idx": 264,
+          "chunk": "0e60ba9e489cb2c1a131672e",
+          "terms": [
+            "打印信息报告",
+            "PCL字体列表页",
+            "PS字体列表页"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "T5",
+      "item": "华为显示器 B5-341W",
+      "version": "7de01d82b8ef4831bf6f485b1bd0afc5",
+      "query": "我误开了按键锁，退出 OSD 后五向摇杆往哪边按才能解锁？",
+      "gold": [
+        {
+          "idx": 18,
+          "chunk": "e730b6f2f5067a1ec66091c8",
+          "terms": [
+            "向屏幕前按",
+            "OSD菜单未打开"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "T6",
+      "item": "联想至像 CS407",
+      "version": "1f5818f6796843e3be2af8bc019d85c6",
+      "query": "多页打印点了取消还在出纸，这正常吗，为什么要等？",
+      "gold": [
+        {
+          "idx": 141,
+          "chunk": "741cefce6aacb01db5ec8817",
+          "terms": [
+            "继续打印几页后才会取消",
+            "可能需要一段时间"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "S1",
+      "item": "Panda Pro系列打印机",
+      "version": "9d80cc58586e467e95e89e225235f2e0",
+      "query": "Windows 版 LenovoPage 首次启动让参加的计划收集什么，事后去哪里改选择？",
+      "gold": [
+        {
+          "idx": 107,
+          "chunk": "0482d627b0fb487200b81304",
+          "terms": [
+            "使用数据"
+          ],
+          "heading": ""
+        },
+        {
+          "idx": 108,
+          "chunk": "a0760f414ecfc7be425b135b",
+          "terms": [
+            "会员中心"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "S2",
+      "item": "Z26 MIC机型打印机",
+      "version": "32a8e6abf8974cce89cbf026eb2735ce",
+      "query": "双面复印第一页放好要点什么，第二面又要按哪个键？",
+      "gold": [
+        {
+          "idx": 96,
+          "chunk": "f465f62e5be4d407f9a54ef5",
+          "terms": [
+            "第一页原稿",
+            "确定"
+          ],
+          "heading": ""
+        },
+        {
+          "idx": 97,
+          "chunk": "8c1b924103b44777d8354633",
+          "terms": [
+            "闪烁的开始键"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "S3",
+      "item": "华为平板C5",
+      "version": "12c775bfafc34d7891d86d2b1e941bd5",
+      "query": "平板用语音输入时怎么启动、怎么关掉？",
+      "gold": [
+        {
+          "idx": 66,
+          "chunk": "f18bc93dc6c3171dd04f4686",
+          "terms": [
+            "长按空格键"
+          ],
+          "heading": ""
+        },
+        {
+          "idx": 67,
+          "chunk": "23eee8475a7df96cd7297188",
+          "terms": [
+            "返回关闭语音输入"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "S4",
+      "item": "华为擎云 C5e (第2代)",
+      "version": "584c0effec96439f8ac67585e6984b43",
+      "query": "用相机扫身份证，哪一面先扫，生成后有没有办法加水印？",
+      "gold": [
+        {
+          "idx": 110,
+          "chunk": "c3b8d64c94623d5aa82f23fb",
+          "terms": [
+            "人像面",
+            "国徽面"
+          ],
+          "heading": ""
+        },
+        {
+          "idx": 111,
+          "chunk": "81159e06e5b297ed6767fe5c",
+          "terms": [
+            "防盗水印"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "S5",
+      "item": "Z2",
+      "version": "309d6a7f7080469f8550898a87ca9fc1",
+      "query": "电脑上还没开始打印，想取消任务，要从哪里打开任务框，最后要不要确认？",
+      "gold": [
+        {
+          "idx": 56,
+          "chunk": "9323189523615fefa8070d56",
+          "terms": [
+            "任务栏",
+            "右键"
+          ],
+          "heading": ""
+        },
+        {
+          "idx": 57,
+          "chunk": "18d22683df351a2f2b5d3a74",
+          "terms": [
+            "点击【是】"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "H1",
+      "item": "华为擎云 C5 (第4代)",
+      "version": "771099a7792241cd9eb6edd4da58a2bd",
+      "query": "文档扫描结束能不能选择怎么保存？",
+      "gold": [
+        {
+          "idx": 174,
+          "chunk": "340bc2a7a57816dc8e0d8d0a",
+          "terms": [
+            "选择保存方式"
+          ],
+          "heading": "文档扫描"
+        }
+      ]
+    },
+    {
+      "id": "H2",
+      "item": "华为擎云 C5e (第2代)",
+      "version": "584c0effec96439f8ac67585e6984b43",
+      "query": "超级打印时，打印悬浮球展开后怎么启动打印？",
+      "gold": [
+        {
+          "idx": 155,
+          "chunk": "b662cbc232f39f054a222d39",
+          "terms": [
+            "开始打印"
+          ],
+          "heading": "使用超级打印快速打印文件"
+        }
+      ]
+    },
+    {
+      "id": "C1",
+      "item": "H3C MSR WiNet 系列云简路由器",
+      "version": "f709bbddbe4547e8ad1cddb4f5e325ea",
+      "query": "内网多台设备共用同一个公网 IP，需要开启哪项功能？",
+      "gold": [
+        {
+          "idx": 79,
+          "chunk": "17887eb8623dd16b4f7ec344",
+          "terms": [
+            "NAT地址转换",
+            "共用同一个公网IP"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "C2",
+      "item": "华为显示器 B3-242H",
+      "version": "58d376a530b24b98922d533628eb861f",
+      "query": "显示器色温调节推荐选哪两种色调？",
+      "gold": [
+        {
+          "idx": 18,
+          "chunk": "5180cd5f643be362bf43e6ef",
+          "terms": [
+            "冷色或中性色"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "item": "Z35打印机",
+      "version": "72865fdeb0194ad9ade007fadb456fc8",
+      "query": "身份证复印时头像那面扫完，状态灯怎么提示，必须在多久内翻面？",
+      "gold": [
+        {
+          "idx": 105,
+          "chunk": "34d93eb859c0b64e8162c12b",
+          "terms": [
+            "绿色闪烁",
+            "1分钟之内"
+          ],
+          "heading": ""
+        }
+      ]
+    },
+    {
+      "id": "U1",
+      "item": "华为显示器 B5-341W",
+      "version": "7de01d82b8ef4831bf6f485b1bd0afc5",
+      "query": "这个显示器的背光灯珠确切数量是多少颗？",
+      "gold": []
+    },
+    {
+      "id": "U2",
+      "item": "Z26 MIC机型打印机",
+      "version": "32a8e6abf8974cce89cbf026eb2735ce",
+      "query": "手册给出的双面复印平均每张耗电多少瓦时？",
+      "gold": []
+    },
+    {
+      "id": "U3",
+      "item": "H3C NER214W 路由器",
+      "version": "6a18d2211f804c9fbf463c4e102dd4d1",
+      "query": "这台路由器每年固定在几月几号推送固件更新？",
+      "gold": []
+    },
+    {
+      "id": "U4",
+      "item": "华为擎云 C5e (第2代)",
+      "version": "584c0effec96439f8ac67585e6984b43",
+      "query": "这款平板的摄像头镜头镀膜厚度是多少微米？",
+      "gold": []
+    }
+  ],
+  "profiles": [
+    "p26-subject",
+    "p27-manual"
+  ]
+}
