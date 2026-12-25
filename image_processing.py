@@ -434,8 +434,8 @@ def cleanup_image_objects(client: Minio, config: ImageConfig, manifest: dict,
 
 @log_step
 def process_images(state: WorkflowState, *, settings: ImageConfig,
-                   limiter: TokenBucket | None = None) -> dict[str, object]:
-    """图片节点：扫描、摘要、上传、替换、备份保存，最后清理旧版本。"""
+                   limiter: TokenBucket | None = None, version_managed: bool = True) -> dict[str, object]:
+    """扫描、摘要、上传并保存清单，入库图片等待版本发布后核验。"""
     config = settings
     markdown = state.get("markdown")
     if not isinstance(markdown, str) or not markdown.strip():
@@ -477,6 +477,7 @@ def process_images(state: WorkflowState, *, settings: ImageConfig,
         run_dir.mkdir(parents=True)
         manifest_path = run_dir / "manifest.json"
         manifest = {"document_id": document_id, "document_prefix": document_prefix,
+                    "version_managed": version_managed,
                     "bucket": config.minio_bucket, "endpoint": config.minio_endpoint,
                     "objects": [], "status": "preparing", "results": []}
         assets = {}
@@ -517,8 +518,11 @@ def process_images(state: WorkflowState, *, settings: ImageConfig,
         except OSError:
             warnings.append("new.md 已保存，但清单写入失败；保留全部旧图片，请检查磁盘后再运行")
         else:
-            logger.info("[process_images] 新版本已提交 | 开始按旧清单清理")
-            warnings.extend(cleanup_image_objects(client, config, old, document_prefix))
+            if not version_managed and old.get("version_managed") is False and old.get("status") == "completed":
+                logger.info("[process_images] 独立图片任务完成 | 清理上次独立任务对象")
+                warnings.extend(cleanup_image_objects(client, config, old, document_prefix))
+            elif old:
+                logger.info("[process_images] 保留旧图 | 等待版本发布及引用核验")
         logger.info("[process_images] 保存完成 | 图片数=%d | 输出=%s | 清单=%s", len(results), output, manifest_path)
         if warnings:
             logger.warning("[process_images] 有 %d 条提示，详情见返回状态 image_warnings", len(warnings))

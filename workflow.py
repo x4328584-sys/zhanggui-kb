@@ -27,7 +27,7 @@ def route_document(state: WorkflowState) -> Literal["pdf", "markdown"]:
 
 
 @log_step
-def _import_recognized(state: WorkflowState, *, settings, output_dir) -> dict:
+def _import_recognized(state: WorkflowState, *, settings, output_dir, image_config) -> dict:
     """主图识别结果必须在切片候选写入及版本回收前完整通过。"""
     from kb.import_process.bge_embeddings import serialize_bge_vectors
     from kb.import_process.node_import_milvus import node_import_milvus
@@ -44,7 +44,11 @@ def _import_recognized(state: WorkflowState, *, settings, output_dir) -> dict:
             or stats.get("succeeded") != count or stats.get("failed") != 0):
         raise ValueError("切分和向量统计未完整通过")
     logger.info("[node_import_milvus] 主体与向量统计通过 | 切片=%d", count)
-    return node_import_milvus(state, settings=settings, output_dir=output_dir)
+    update = node_import_milvus(state, settings=settings, output_dir=output_dir)
+    if image_config is not None and state.get("image_results"):
+        from kb.import_process.image_retention import after_image_publication
+        after_image_publication(state, update, settings, image_config)
+    return update
 
 
 def build_workflow(
@@ -89,7 +93,7 @@ def build_workflow(
 
         builder.add_node("node_item_name_recognition", partial(node_item_name_recognition, settings=item_config,
                                                               output_dir=output_dir), input_schema=WorkflowState)
-        builder.add_node("node_import_milvus", partial(_import_recognized, settings=item_config,
+        builder.add_node("node_import_milvus", partial(_import_recognized, settings=item_config, image_config=image_config,
                                                       output_dir=output_dir), input_schema=WorkflowState)
         builder.add_edge("node_item_name_recognition", "node_import_milvus")
         builder.add_edge("node_import_milvus", END)
@@ -107,7 +111,7 @@ def build_workflow(
 
         builder.add_node(
             "process_images",
-            partial(node_md_img, settings=image_config,
+            partial(node_md_img, settings=image_config, version_managed=item_config is not None,
                     limiter=get_shared_image_limiter(image_config)),
             input_schema=WorkflowState,
         )

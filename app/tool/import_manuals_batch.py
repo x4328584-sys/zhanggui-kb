@@ -116,7 +116,7 @@ def prepare_document(row, manifest, manifest_path, image_config, item_config):
     def validate_images(s):
         if s.get('image_warnings'):
             raise ValueError('image_processing_incomplete')
-    stage('process_images', lambda s:process_images(s, settings=image_config,
+    stage('process_images', lambda s:process_images(s, settings=image_config, version_managed=True,
         limiter=get_shared_image_limiter(image_config)), validate_images)
     stage('node_document_split', lambda s:node_document_split(s, output_dir=directory))
     def validate_embeddings(s):
@@ -202,6 +202,9 @@ def main():
                             raise ValueError('publication_not_confirmed')
                     update=run_stage(row,'publish_preserving_documents',lambda:publish_preserving_documents(
                         state,item_config,directory),manifest,manifest_path,validate=validate_publication)
+                    if state.get('image_results'):
+                        from kb.import_process.image_retention import after_image_publication
+                        after_image_publication(state, update, item_config, image_config)
                     save_json(directory/'publication.json',update)
                     row.update(status='completed',stage='completed',publication_path=str(directory/'publication.json'),
                                import_version=update.get('milvus_import_version'),

@@ -285,6 +285,24 @@ class DriverChecks(unittest.TestCase):
         publish.assert_not_called()
         self.assertFalse((self.root / ".batch.lock").exists())
 
+    def test_images_require_confirmed_publication(self):
+        f = self.fixture()
+        images = self.stack.enter_context(patch.object(driver, "process_images", return_value={
+            "image_results":[{"object_name":"fixture"}], "image_warnings":[]}))
+        collect = self.stack.enter_context(patch("kb.import_process.image_retention.after_image_publication"))
+        self.stack.enter_context(patch.object(publisher, "publish_preserving_documents", side_effect=[
+            {"milvus_import_status":"staging"},
+            {"milvus_import_status":"complete", "milvus_import_version":"offline-v1"}]))
+        self.assertTrue(f.run("--prepare-only"))
+        self.assertTrue(images.call_args.kwargs["version_managed"])
+        collect.assert_not_called()
+        self.assertFalse(f.run())
+        collect.assert_not_called()
+        self.assertTrue(f.run("--retry-failed"))
+        collect.assert_called_once()
+        self.assertEqual(collect.call_args.args[1]["milvus_import_version"], "offline-v1")
+        images.assert_called_once()
+
     def test_publish_requires_confirmation_and_failed_retry_reuses_checkpoint(self):
         f = self.fixture()
         observed = []
