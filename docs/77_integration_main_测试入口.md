@@ -21,3 +21,7 @@ python tests/integration_md_img_split.py --live --md "你的原始文档.md" --l
 可使用 --env-file 指定环境文件，系统已有环境变量优先；--output-dir 指定输出目录，默认 outputs/integration。日志在其 logs 子目录，独立运行目录内保留 new.md、图片清单、chunks.json 及通过报告。
 
 显式 --live 避免普通测试扫描意外产生模型调用和存储写入。退出码：通过为 0，前置条件或验证失败为 1，参数不合法为 2。
+
+## 失败输出
+
+入口接收命令行参数，运行失败返回 1。日志和标准错误流仅输出固定提示、异常类型、文件名及行号，不拼接异常正文。使用 `.venv/Scripts/python.exe -X utf8 tests/run_offline_checks.py --only check_integration_runner.py` 模拟值错误、导入错误、断言和运行时错误，逐类验证非零返回和脱敏。无须真实服务。

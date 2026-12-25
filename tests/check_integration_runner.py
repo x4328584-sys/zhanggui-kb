@@ -1,5 +1,7 @@
 """集成测试脚本自身的离线验证；用模拟外部服务验证断言能发现错误。"""
 
+from contextlib import redirect_stderr
+from io import StringIO
 import json
 from pathlib import Path
 import subprocess
@@ -10,6 +12,7 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from image_processing import ImageConfig
+import integration_md_img_split as runner
 from integration_md_img_split import prepare_test_input, run_integration
 from kb.import_process.node_document_split import SplitConfig
 
@@ -69,6 +72,19 @@ with tempfile.TemporaryDirectory(prefix="zhanggui_integration_checks_") as tempo
             run_integration(source, root / "bad-hash", config, SplitConfig())
     check.assertFalse(list((root / "bad-hash").rglob("integration_report.json")))
     passed.append("图片内容被替换时集成测试失败，不生成PASS报告")
+
+    for kind in (ValueError, ImportError, AssertionError, RuntimeError):
+        stream = StringIO()
+        with patch.object(sys, "argv", ["integration_md_img_split.py", "--live"]), \
+             patch.object(runner, "configure_logging", side_effect=kind("SYNTH_ERROR_BODY")), \
+             redirect_stderr(stream), check.assertLogs(runner.logger, level="ERROR") as errors:
+            check.assertEqual(runner.main(), 1)
+        for message in (stream.getvalue(), "\n".join(errors.output)):
+            check.assertNotIn("SYNTH_ERROR_BODY", message)
+            check.assertIn(kind.__name__, message)
+            check.assertRegex(message, r"integration_md_img_split\.py:\d+")
+            check.assertNotIn("Traceback", message)
+    passed.append("四类异常统一非零退出，错误流排除正文并保留类型与位置")
 
     script = Path(__file__).parent / "integration_md_img_split.py"
     without_live = subprocess.run([sys.executable, str(script)], capture_output=True)

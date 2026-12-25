@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
+import traceback
 from unittest import TestCase
 
 from dotenv import load_dotenv
@@ -164,12 +165,10 @@ def main() -> int:
         logger.info("[integration] .env 配置验证通过、测试 MD 存在、node_md_img 导入成功")
         report_path = run_integration(args.md, args.output_dir.resolve(), config, SplitConfig())
     except Exception as exc:
-        # 不直接输出 requests 异常，避免打印带签名的 URL。
-        logger.error("[integration] FAIL | 异常类型=%s", type(exc).__name__)
-        if isinstance(exc, (ValueError, AssertionError, ImportError)):
-            print(f"测试未通过：{exc}", file=sys.stderr)
-        else:
-            print("测试未通过，详见运行日志的失败节点及代码位置。", file=sys.stderr)
+        locations = " -> ".join(f"{Path(frame.filename).name}:{frame.lineno}"
+                                for frame in traceback.extract_tb(exc.__traceback__))
+        logger.error("[integration] FAIL | 异常类型=%s | 位置=%s", type(exc).__name__, locations)
+        print(f"测试未通过 | 异常类型={type(exc).__name__} | 位置={locations}", file=sys.stderr)
         return 1
     print(f"集成测试通过，报告：{report_path}")
     return 0
