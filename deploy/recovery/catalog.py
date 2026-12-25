@@ -50,24 +50,81 @@ def snapshot(env):
         yield version, name, p
 
 
-def load_state(version, name, path):
+def _headers(path, data, checkpoints):
+    """按文档和任务找回每份手册的主体信息，绝不从备份内容拼接文件路径。"""
+    primary = path.parent.parent / "checkpoint.json"
+    files = [primary]
+    wanted = {(r["document_id"], r["task_id"]) for r in data["records"]}
+    if len(wanted) > 1:
+        tasks = primary.parent.parent
+        others = set(tasks.glob("*/checkpoint.json"))
+        if tasks.name == "tasks":
+            others.update((ROOT / "outputs/manuals_batch").glob("*/tasks/*/checkpoint.json"))
+        files.extend(sorted(others - {primary}))
+    result = {}
+    for file in files:
+        require(file.resolve(strict=True) == file and file.is_relative_to(ROOT / "outputs"),
+                "断点路径异常")
+        state = read(file)["state"]
+        key = (state.get("item_document_id"), state.get("task_id"))
+        if file == primary:
+            identity = data["input_identity"]
+            require(key in wanted and all(identity[k] == state.get(k) for k in
+                    ("item_document_id", "task_id", "source_path", "file_title", "item_name",
+                     "batch_document_key")), "当前断点与发布身份不符")
+        if key not in wanted:
+            continue
+        require(key not in result, "同一文档与任务有重复断点")
+        checkpoints.append(file)
+        result[key] = {k: v for k, v in state.items() if k.startswith("item_") or k in
+                       {"file_title", "source_path", "task_id", "batch_document_key"}}
+    require(set(result) == wanted, "缺少保留手册的来源断点")
+    return result
+
+
+def document_states(state):
+    """按原始文档分组，单文件备份仍走原单文档约束。"""
+    if "item_documents" not in state:
+        return [state]
+    groups = {}
+    for head in state["item_documents"]:
+        key = head["item_document_id"]
+        require(key and key not in groups, "文档主键重复")
+        groups[key] = {**head, "chunks": []}
+    for chunk in state["chunks"]:
+        group = groups.get(chunk["item_document_id"])
+        require(group and chunk["task_id"] == group["task_id"], "文档及任务归属不一致")
+        group["chunks"].append(chunk)
+    require(groups and all(g["chunks"] for g in groups.values()), "手册切片为空")
+    return list(groups.values())
+
+
+def load_state(version, name, path, *, checkpoints=None):
     data = read(path)
     if path.name == "union.json":
-        state = read(path.parent.parent / "checkpoint.json")["state"]
-        require(data["import_version"] == version and
+        require(data["import_version"] == version and data["chunks"] and
                 len(data["chunks"]) == len(data["records"]), "合并备份版本不一致")
-        require(all(r["metadata"]["import_version"] == version and r["content"]==c["content"] and
-                    r["source_chunk_id"]==c["source_chunk_id"] and r["document_id"]==state["item_document_id"]
-                    for r,c in zip(data["records"],data["chunks"],strict=True)), "合并记录与切片不一致")
-        state["chunks"] = data["chunks"]
+        headers = _headers(path, data, checkpoints if checkpoints is not None else [])
+        for r, c in zip(data["records"], data["chunks"], strict=True):
+            head = headers[(r["document_id"], r["task_id"])]
+            require(r["metadata"]["import_version"] == version and
+                    r["document_id"] == c["item_document_id"] and
+                    r["source_chunk_id"] == c["source_chunk_id"] and r["content"] == c["content"]
+                    and r["source_path"] == str(head.get("source_path") or "")
+                    and all(r[k] == c[k] == head[k] for k in ("item_name","item_id","task_id","file_title"))
+                    and r["metadata"].get("batch_document_key") == c.get("batch_document_key")
+                    == head.get("batch_document_key"), "合并记录与切片不一致")
+        state = {**next(iter(headers.values())), "chunks": data["chunks"],
+                 "item_documents": list(headers.values())}
     else:
         state = data
         require(data["milvus_import_version"] == version, "单文件备份版本不一致")
-    require(state["item_name"] == name and len(state["item_dense_vector"]) == 1024
-            and state["item_sparse_vector"], "主体向量缺失")
-    require(state["chunks"] and all(c.get("import_version") == version and
-            c["item_name"] == name and c["item_document_id"] == state["item_document_id"]
-            for c in state["chunks"]), "切片归属不一致")
+    for doc in document_states(state):
+        require(doc["item_name"] == name and doc["item_id"] == state["item_id"] and
+                len(doc["item_dense_vector"]) == 1024 and doc["item_sparse_vector"], "主体向量缺失或归属不符")
+        require(doc["chunks"] and all(c.get("import_version") == version and
+                c["item_name"] == name and c["item_document_id"] == doc["item_document_id"]
+                and c["task_id"] == doc["task_id"] for c in doc["chunks"]), "切片归属不一致")
     return state
 
 
@@ -98,14 +155,17 @@ def audit(report=True):
     images, folders, documents = {}, set(), []
     print(f"[INFO] 只读核对 {len(rows)} 个有效版本", flush=True)
     for index, (version, name, path) in enumerate(rows, 1):
-        state = load_state(version, name, path)
-        prepared = prepare_import_chunks(state, settings)
-        folder = path.parent.parent
-        folders.add(folder)
-        found = collect_images(folder, env["MINIO_BUCKET"])
-        require(all(images.get(k, v) == v for k, v in found.items()), "同名图片哈希冲突")
-        images.update(found)
-        stats["chunks"] += len(prepared["records"])
+        checkpoints = []
+        state = load_state(version, name, path, checkpoints=checkpoints)
+        for doc in document_states(state):
+            prepared = prepare_import_chunks(doc, settings)
+            stats["chunks"] += len(prepared["records"])
+            stats["documents"] += 1
+        for folder in {p.parent for p in checkpoints} or {path.parent.parent}:
+            folders.add(folder)
+            found = collect_images(folder, env["MINIO_BUCKET"])
+            require(all(images.get(k, v) == v for k, v in found.items()), "同名图片哈希冲突")
+            images.update(found)
         stats[path.name] += 1
         documents.append({"version":version, "backup":str(path.relative_to(ROOT)),
                           "sha256":digest(path), "chunks":len(state["chunks"])})

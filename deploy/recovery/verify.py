@@ -77,7 +77,7 @@ def check_index(env, manifest):
         items=db.query(settings.milvus_collection,filter="",output_fields=["count(*)"],
                        timeout=40,consistency_level="Strong")[0]["count(*)"]
         print("[INFO] Milvus items and active chunks",items,count,flush=True)
-        require((items,count)==(manifest["counts"]["versions"],manifest["counts"]["chunks"]),"counts")
+        require((items,count)==(manifest["counts"].get("documents",manifest["counts"]["versions"]),manifest["counts"]["chunks"]),"counts")
     finally:
         db.close()
 

@@ -12,7 +12,7 @@ import re
 import tempfile
 import time
 
-from catalog import ROOT, PRIVATE, audit, digest, load_state, read, require, snapshot
+from catalog import ROOT, PRIVATE, audit, digest, document_states, load_state, read, require, snapshot
 from client import folder, unpack
 from dotenv import dotenv_values
 from settings import client_config
@@ -59,15 +59,16 @@ def checked_states(env, manifest, config):
         require(meta["version"]==version and digest(path)==meta["sha256"],"备份已变更")
         state=load_state(version,name,path)
         used=rewrite(state,manifest["images"],config["MINIO_PUBLIC_BASE_URL"])
-        yield state,item_record(state),used
+        yield state, [item_record(doc) for doc in document_states(state)], used
 
 
 def preflight(env, manifest, config):
     found, documents = set(), set()
-    for i,(state, record, used) in enumerate(checked_states(env,manifest,config),1):
+    for i,(state, records, used) in enumerate(checked_states(env,manifest,config),1):
         found.update(used)
-        require(record["id"] not in documents,"文档主键重复")
-        documents.add(record["id"])
+        for record in records:
+            require(record["id"] not in documents,"文档主键重复")
+            documents.add(record["id"])
         if i%10==0:
             print(f"[INFO] 商品与图片引用 {i}/{len(manifest['documents'])}",flush=True)
     print("[INFO] 可重建的商品主体和正文引用图片",len(documents),len(found),flush=True)
@@ -95,6 +96,35 @@ def upload(store, bucket, images):
                 print(f"[INFO] 对象 {i}/{len(images)}",flush=True)
 
 
+def publish_manuals(state, settings, client, output_dir):
+    """每份手册独立预检，所有记录绑定一个候选版本并一次性发布。"""
+    from app.tool.manual_batch_publish import _verify_records
+    from kb.import_process.milvus_auto_import import (
+        ensure_auto_chunk_collection, insert_auto_chunks, prepare_import_chunks)
+    from kb.import_process.node_import_milvus import save_import_backup
+    from kb.milvus_versions import VersionRegistry
+
+    parts = [prepare_import_chunks(doc, settings) for doc in document_states(state)]
+    merged = {key: [v for part in parts for v in part[key]] for key in ("chunks", "records")}
+    merged["item_name"] = state["item_name"]
+    ensure_auto_chunk_collection(client, settings, parts[0]["dimension"])
+    registry = VersionRegistry(settings)
+    registry.bootstrap(client)
+    version = registry.begin(state["item_name"])
+    try:
+        merged["import_version"] = version
+        for chunk, row in zip(merged["chunks"], merged["records"], strict=True):
+            chunk["import_version"] = row["metadata"]["import_version"] = version
+        chunks = insert_auto_chunks(client, merged, settings)
+        _verify_records(client, settings, merged, chunks)
+        target = save_import_backup(state, {"chunks":chunks, "milvus_import_version":version}, output_dir)
+        registry.publish(version, target)
+        return version
+    except Exception:
+        registry.fail(version)
+        raise
+
+
 def publish(old, manifest, config, directory, documents):
     import httpx
     from minio import Minio
@@ -103,7 +133,8 @@ def publish(old, manifest, config, directory, documents):
     import requests
     from kb.import_process.item_services import load_item_config, upsert_item_record
     from kb.import_process.node_import_milvus import node_import_milvus
-    from kb.import_process.milvus_auto_import import read_item_chunk_keys
+    from app.tool.manual_batch_publish import _read_records
+    from kb.milvus_versions import version_filter
     from kb.milvus_versions import VersionRegistry
     settings=load_item_config({**old,**config})
     cert=(directory/"server.crt").read_bytes()
@@ -137,19 +168,24 @@ def publish(old, manifest, config, directory, documents):
             active=dict(db.execute("SELECT item, version FROM active WHERE scope=?",(registry.scope,)))
         with requests.Session() as session:
             session.trust_env=False
-            for i,(state,record,_) in enumerate(checked_states(old,manifest,config),1):
+            for i,(state,records,_) in enumerate(checked_states(old,manifest,config),1):
                 name=state["item_name"]
                 version=active.get(name)
                 if not version:
-                    upsert_item_record(record,settings,session)
-                    result=node_import_milvus(state,settings=settings,client=client,
-                            output_dir=ROOT/"outputs"/"rebuilt"/directory.name)
-                    version=result["milvus_import_version"]
-                rows=read_item_chunk_keys(client,name,settings,version=version)
-                expected_keys=Counter((c.get("source_chunk_id",c["chunk_id"]),state["task_id"])
-                                      for c in state["chunks"])
-                require(Counter(rows.values())==expected_keys,"切片回读不一致")
-                print(f"[INFO] 已发布并回读 {i}/{len(documents)}",flush=True)
+                    for record in records:
+                        upsert_item_record(record, settings, session)
+                    output = ROOT/"outputs"/"rebuilt"/directory.name
+                    if len(records) > 1:
+                        version = publish_manuals(state, settings, client, output)
+                    else:
+                        result = node_import_milvus(state, settings=settings, client=client, output_dir=output)
+                        version = result["milvus_import_version"]
+                rows = _read_records(client, settings, version_filter(name, version))
+                expected_keys = Counter((c["source_chunk_id"], c["task_id"], c["item_document_id"])
+                                        for c in state["chunks"])
+                require(Counter((r["source_chunk_id"], r["task_id"], r["document_id"])
+                                for r in rows) == expected_keys, "切片回读不一致")
+                print(f"[INFO] 已发布并回读 {i}/{len(manifest['documents'])}",flush=True)
         client.load_collection(settings.milvus_collection,timeout=45)
         items=client.query(settings.milvus_collection,filter="",output_fields=["id"],
                 limit=len(documents)+1,consistency_level="Strong",timeout=45)
