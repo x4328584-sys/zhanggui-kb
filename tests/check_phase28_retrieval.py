@@ -11,6 +11,7 @@ from app.query_process.agent.nodes import node_rerank as rank
 from app.query_process import manual_ranking as strategy
 from app.query_process.manual_metrics import observe
 from app.query_process.tuning import use_query_profile
+from kb.eval.manual_audit.phase28_blind import assess
 
 
 ITEM = "测试机 A1"
@@ -24,6 +25,34 @@ def local(index, body="某段说明", heading="扫描设置", **updates):
                metadata=dict(headings=["第一章",heading]))
     row.update(updates)
     return row
+
+
+class TestCitationBounds(unittest.TestCase):
+    def test_positive_and_gap_require_all_numbers_in_range(self):
+        doc = local(1, body="按甲键", source_chunk_id="c1")
+        version = doc["import_version"]
+        catalog = {version: {1: doc}}
+        case = dict(items=[ITEM], gold=[dict(pk=1, version=version, terms=["甲键"])],
+                    checks=["按甲键"])
+        missing = dict(items=[ITEM], gold=[], forbidden="小时")
+        row = dict(answer_status="generated", item_names=[ITEM], context_chunks=[doc])
+        correct = "按甲键[1][1][M1234567]"
+        gap = "手册未说明[M1]"
+        baseline = assess(case, dict(row, answer=correct), catalog)
+        self.assertTrue(baseline["strict"] and baseline["valid_numbers"])
+        self.assertEqual(baseline["count"], 1)
+        self.assertTrue(assess(missing, dict(row, answer=gap), catalog)["gap_without_value"])
+        for number in ("0", "2", "999999", "1000000", "９" * 7, "9" * 10000):
+            with self.subTest(digits=len(number)):
+                suffix = f"[{number}]" * 2
+                positive = assess(case, dict(row, answer=correct + suffix), catalog)
+                self.assertTrue(positive["invalid_marker"])
+                self.assertEqual(positive["count"], 2)
+                for field in ("strict", "valid_numbers", "all_sources_cited"):
+                    self.assertFalse(positive[field])
+                negative = assess(missing, dict(row, answer=gap + suffix), catalog)
+                self.assertTrue(negative["invalid_marker"])
+                self.assertFalse(negative["gap_without_value"])
 
 
 class TestManualRerank(unittest.TestCase):

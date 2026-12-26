@@ -25,6 +25,7 @@ KINDS = ("positive","negative")
 def code_stamp():
     project = ROOT.parents[1]
     files = [Path(__file__), Path(__file__).with_name("phase29_pairs.py"),
+             Path(__file__).with_name("phase28_blind.py"),
              project/"app/query_process/numeric_audit.py",
              project/"app/query_process/agent/nodes/node_answer_output.py",
              project/"app/query_process/agent/prompts/manual_reading.py",

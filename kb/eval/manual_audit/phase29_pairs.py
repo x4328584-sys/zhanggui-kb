@@ -6,7 +6,7 @@ import unicodedata
 
 from kb.eval.phase25.common import get
 from .catalog import active, backup, execute, fingerprint, info, manifest
-from .phase28_blind import AUDIT, SUITE as BLIND, SEAL as PREVIOUS_SEAL, normalize
+from .phase28_blind import AUDIT, SUITE as BLIND, SEAL as PREVIOUS_SEAL, REF, normalize, reference_numbers
 
 SUITE = Path(__file__).with_suffix(".json")
 SEAL = "a92863c32fcccfc2efac68f6196b1cb6d10b5d8e4e2f56914a698a9f922946be"
@@ -19,7 +19,6 @@ UNITS = {
     "db": r"(?:db|分贝)",
     "dpi": r"(?:dpi|点/英寸)",
 }
-REF = re.compile(r"\[(\d{1,6})\]")
 NUM = r"(?<![\d.])\d+(?:\.\d+)?(?:x\d+(?:\.\d+)?)?"
 EXTRA = re.compile(NUM+r"(?:bps|gbps|khz|mhz|ghz|hz|mw|kw|ma|mv|a|mm|cm|kg|ppm|mb|gb|tb|wh|"+ "|".join(UNITS.values())+r")(?![a-z])")
 MISSING = re.compile(r"(?:未|没有|没能|没有给|未能|没).{0,8}(?:提及|提到|说明|指出|给出|显示|提供|列出|写|找到|标注|载明|明确|查到|记录|数据|信息|参数|涉及|标明|描述|记载)"
@@ -43,14 +42,14 @@ def value_rx(c, expected):
 def grade(c, kind, answer, count):
     """只用封存的单位、值、引用和缺口标识评分，不读取 audit_answer 的结论。"""
     original = unicodedata.normalize("NFKC",answer)
-    markers = {int(m) for m in REF.findall(original)}
+    markers, oversized = reference_numbers(original)
     text = canonical(REF.sub("",original)).replace(canonical(c["item"]),"")
     # NR-1200W 可能单独出现。仅去掉原型号，不删除邻近的实际参数。
     for token in re.split(r"[/\s]+",c["item"].casefold()):
         for model in re.findall(r"[a-z]{1,8}-\d{2,}[a-z]+",token):
             text = text.replace(model,"")
     gap = bool(MISSING.search(text))
-    valid = all(1<=m<=count for m in markers)
+    valid = not oversized and all(1<=m<=count for m in markers)
     same_unit = bool(value_rx(c,False).search(text))
     extra = bool(EXTRA.search(text) or re.search(r"百分之[零〇一二三四五六七八九十百]",text))
     expected = bool(value_rx(c,True).search(text))

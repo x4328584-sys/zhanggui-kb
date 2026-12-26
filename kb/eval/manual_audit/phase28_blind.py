@@ -13,7 +13,20 @@ AUDIT = ROOT / "outputs/retrieval_eval/chunk_audit_20261215"
 SUITE = Path(__file__).with_suffix(".json")
 COUNTS = {"table": 4, "steps": 6, "heading": 4, "pair": 2, "missing": 4}
 GAP = re.compile(r"未.{0,11}(?:提|给|说|标|知|明|记|列|载|披露|提供|找到|查到|查阅|涉及)|没有|无法|不足|不确定|不能确定|缺少|没提供|没写|无相关|无从|不包含|不存在")
-REF = re.compile(r"\[(\d{1,6})\]")
+REF = re.compile(r"\[(\d+)\]")
+MAX_REFERENCE_DIGITS = 6
+
+
+def reference_numbers(answer):
+    """从已归一化的回答中分离编号与超长角标，避免将任意长字符串转成整数。"""
+    numbers, oversized = set(), set()
+    for match in REF.finditer(answer):
+        digits = match[1]
+        if len(digits) > MAX_REFERENCE_DIGITS:
+            oversized.add(digits)
+        else:
+            numbers.add(int(digits))
+    return numbers, len(oversized)
 
 
 def normalize(value):
@@ -109,11 +122,11 @@ def assess(case, result, catalog):
     selected = chosen == targets
     asked = (result.get("answer_status") == "needs_clarification"
              or result.get("intent_status") == "needs_clarification")
-    markers = {int(m) for m in REF.findall(answer)}
-    invalid = any(i < 1 or i > len(docs) for i in markers)
+    markers, oversized = reference_numbers(answer)
+    invalid = oversized > 0 or any(i < 1 or i > len(docs) for i in markers)
     authentic = all(_original(d,catalog) for d in docs)
     out = dict(wrong=wrong, selected=selected, asked=asked, invalid_marker=invalid,
-               valid_numbers=bool(markers) and not invalid, count=len(markers),
+               valid_numbers=bool(markers) and not invalid, count=len(markers) + oversized,
                source_valid=authentic, gap=bool(GAP.search(body)))
     if not case["gold"]:
         for item in targets:

@@ -14,7 +14,8 @@ from kb.eval.phase25.common import save
 from .catalog import ROOT, active, execute, info
 from .gpu_preview import failure
 from .phase29_answer_gap import KINDS, _TAG, multi_question, split_grade, stamp
-from .phase29_pairs import REF, grade, load_pairs
+from .phase28_blind import REF, reference_numbers
+from .phase29_pairs import grade, load_pairs
 from .validate_answers import restore
 
 
@@ -44,7 +45,7 @@ def score_answer(case, kind, answer, count, first):
     else:
         score = grade(case, kind, answer, count)
     if kind != "negative":
-        score["only_gold"] = good is not None and set(map(int, REF.findall(good))) == {case["gold"]}
+        score["only_gold"] = good is not None and reference_numbers(good) == ({case["gold"]}, 0)
     if kind != "positive":
         score["gap_uncited"] = gap is not None and not REF.search(gap)
         score["gap_only"] = gap is not None and gap.strip().rstrip("。.") == "当前手册资料未说明该项"

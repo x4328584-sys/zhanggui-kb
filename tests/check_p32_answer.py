@@ -164,6 +164,17 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
 
 
 class Replay(unittest.TestCase):
+    def test_overlong_numbers_cannot_bypass_paired_grading(self):
+        case = dict(item="样机", unit="w", value="7", gold=2)
+        self.assertTrue(score_answer(case, "positive", "7 W[2][M1234567]", 2, None)["passed"])
+        for marker in ("[999999]", "[1234567]", "[" + "8" * 10000 + "]"):
+            good = score_answer(case, "positive", "7 W[2]" + marker, 2, None)
+            self.assertTrue(good["invalid_marker"])
+            self.assertFalse(good["passed"] or good["only_gold"])
+            gap = score_answer(case, "negative", "未说明" + marker, 2, None)
+            self.assertTrue(gap["invalid_marker"])
+            self.assertFalse(gap["passed"] or gap["gap_uncited"])
+
     def test_per_line_grading(self):
         case = dict(item="样机", unit="w", value="7", gold=2)
         for first in (True, False):
