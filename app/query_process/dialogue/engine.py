@@ -152,7 +152,9 @@ async def _reference(query, history, snapshot, task_id, *, selected=None):
             pending.update(item_names=[followup.LABEL],
                            candidates=[dict(r, query_name=followup.LABEL) for r in rows])
         result = ask_for_slot(snapshot, task_id, "product_query", pending, reason=branch)
-        if result["intent_status"] == "needs_clarification" and not rows:
+        if branch == "reference_question_missing":
+            result["answer"] = result["clarification_question"] = "请说明要在本地手册中核对哪个型号的什么问题。"
+        elif result["intent_status"] == "needs_clarification" and not rows and branch != "device_switch":
             result["answer"] = result["clarification_question"] = (
                 "无法确认这个指代对应的型号。请告诉我想查询的完整型号，比较时请同时提供两款型号。")
     return {**result, "chat_history":[]}
@@ -291,7 +293,8 @@ async def process_dialogue_turn(query, history, dialogue_state, task_id, *, unde
             and snapshot["pending"] is None and not catalog_completed
             and (owned or PAIR.search(query) or not (continuing and snapshot["confirmed_entities"]))):
         from .subjects import resolve
-        decision = await asyncio.to_thread(resolve, query, names, owned)
+        subject_query = followup.subject_text(query) if dialogue32 else query
+        decision = await asyncio.to_thread(resolve, subject_query, names, owned)
         if decision:
             reason, rows = decision
             pending.update(question=query.strip(), item_names=[], confirmed_entities=[],

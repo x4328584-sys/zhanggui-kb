@@ -13,6 +13,7 @@ from app.query_process.dialogue.engine import process_dialogue_turn
 from app.query_process.query_planning import is_scoped_comparison
 from app.query_process.tuning import use_query_profile
 from app.recommendation import printers
+from kb.query_process.node_item_name_confirm import node_item_name_confirm
 
 SCOPE = "a"*64
 OTHER = "b"*64
@@ -46,6 +47,115 @@ class Directory(TestCase):
         check.side_effect = lambda client,cfg,name,method: (confirmed([name]),False)
         self.assertEqual(subjects.verify_history_names(NAMES),confirmed(NAMES))
         self.assertEqual({c.args[-1] for c in check.call_args_list},{"exact"})
+
+
+class ProductFollowup(IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.enterContext(use_query_profile("p32-combined"))
+        self.name = "模拟显示器 M100"
+        self.other = "模拟显示器 M200"
+        self.rows = {n: dict(name=n, entity_id=str(i), source="milvus", match_method="exact")
+                     for i, n in enumerate((self.name, self.other))}
+        self.snap = dict(version=1, revision=1, last_task_id="t1", last_intent="product_query",
+                         confirmed_entities=[self.rows[self.name]], pending=None)
+        self.verify = self.enterContext(patch.object(subjects, "verify_history_names",
+                                                      side_effect=lambda names: [self.rows[n] for n in names]))
+        self.intent = self.enterContext(patch("app.query_process.dialogue.understanding.understand_turn",
+                                              side_effect=AssertionError("指代不应交给模型猜测")))
+        self.runtime = SimpleNamespace(context=SimpleNamespace(history_store=None, allow_web_search=True))
+
+    async def turn(self, query, *, snap=None, history=None):
+        state = dict(original_query=query, task_id="t3" if snap and snap["last_task_id"] == "t2" else "t2",
+                     dialogue_state=self.snap if snap is None else snap,
+                     chat_history=history or [])
+        before = deepcopy(state)
+        result = await node_item_name_confirm(state, self.runtime)
+        self.assertEqual(state, before)
+        return result
+
+    async def test_followup_and_local_scope(self):
+        cases = (("请只查本地手册，不要联网查。它显示无信号时怎么处理？", "无信号"),
+                 ("继续上面这台显示器的问题，如果 HDMI 接好后无信号，怎么排查？仅查本地知识库。", "HDMI"),
+                 ("它怎么连接电脑？", "连接电脑"), ("那没有信号怎么办？", "没有信号"),
+                 ("这台显示器支持什么接口？", "接口"), ("它怎么安装？", "安装"))
+        for profile in ("p32-combined", "p33-local"):
+            with use_query_profile(profile):
+                for i, (q, topic) in enumerate(cases):
+                    with self.subTest(profile=profile, index=i):
+                        result = await self.turn(q)
+                        self.assertEqual(result["item_names"], [self.name])
+                        self.assertEqual(result["intent_status"], "clear")
+                        self.assertIn(topic, result["rewritten_query"])
+                        self.assertIn(self.name, result["rewritten_query"])
+                        self.assertEqual(result["chat_history"], [])
+                        if i < 2:
+                            self.assertNotIn("web_search", result["retrieval_plan"]["enabled_directions"])
+        self.assertEqual(self.verify.call_count, 2 * len(cases))
+        self.assertIn("web_search", (await self.turn("它怎么安装？请联网查一下"))["retrieval_plan"]["enabled_directions"])
+
+    async def test_local_scope_is_not_a_product_exclusion(self):
+        registry = self.enterContext(patch("kb.milvus_versions.VersionRegistry")).return_value
+        table = registry.transaction.return_value.__enter__.return_value
+        table.execute.return_value = [(n,) for n in self.rows]
+        self.enterContext(patch.object(alignment, "load_alignment_config", return_value=(object(), None)))
+        self.enterContext(patch.object(subjects, "_exact_rows", side_effect=lambda _, ns: [self.rows[n] for n in ns]))
+        self.intent.side_effect = None
+        for name in (self.name, self.other):
+            query = f"那{name}的 HDMI 显示无信号时怎么处理？不要联网查。"
+            self.intent.return_value = dict(intent="product_query", operation="start", confidence=1,
+                                            item_names=[name], rewritten_query=query, needs_clarification=False)
+            result = await self.turn(query)
+            self.assertEqual(result["item_names"], [name])
+            self.assertNotIn("web_search", result["retrieval_plan"]["enabled_directions"])
+        self.verify.assert_not_called()
+        for query in ("不要联网的设备", "不要模拟显示器 M100", "不要联网查其他型号"):
+            self.assertEqual(followup.subject_text(query), query)
+
+    async def test_repeat_scope_uses_only_last_user_question(self):
+        history = [dict(role="user", content=self.name+" 的 HDMI 接口如何连接电脑？请联网搜索。"),
+                   dict(role="assistant", content="旧回复提到"+self.other)]
+        result = await self.turn("不要联网，只查手册", history=history)
+        self.assertEqual(result["item_names"], [self.name])
+        self.assertIn("HDMI", result["rewritten_query"])
+        self.assertNotIn(self.other, result["rewritten_query"])
+        self.assertNotIn("联网", result["rewritten_query"])
+        self.assertNotIn("web_search", result["retrieval_plan"]["enabled_directions"])
+        for separator in ("？", "。", "，", "；", ",", ";"):
+            with self.subTest(separator=separator):
+                prior = [dict(role="user", content="它怎么安装"+separator+"请联网查一下。"), history[-1]]
+                result = await self.turn("只查手册", history=prior)
+                self.assertEqual(result["rewritten_query"], self.name+"怎么安装")
+                self.assertNotIn("web_search", result["retrieval_plan"]["enabled_directions"])
+        for data in ([], history[-1:], [dict(history[0], query_id="stale"), history[-1]],
+                     [dict(role="user", content="它怎么安装，请联网查一下其他型号"), history[-1]],
+                     [dict(role="user", content="它怎么安装？另一款呢？"), history[-1]],
+                     [dict(role="user", content=self.other+" 怎么安装？"), history[-1]]):
+            self.assertEqual((await self.turn("只查手册", history=data))["intent_status"], "needs_clarification")
+
+    async def test_reference_boundaries(self):
+        for q in ("换成另一款显示器呢？", "这台打印机支持什么接口？"):
+            result = await self.turn(q)
+            self.assertEqual(result["intent_status"], "needs_clarification")
+            self.assertFalse(result["item_names"] or result["dialogue_state"]["confirmed_entities"])
+        fresh = await self.turn("这台显示器支持什么接口？", snap={})
+        self.assertEqual(fresh["intent_status"], "needs_clarification")
+        for q in ("它和另一款有什么区别？", "它怎么连接另一台电脑？", "这台显示器和 M200 怎么连接？",
+                  "它怎么连接电脑和打印机？", "我的显示器怎么安装？", "请推荐另一款显示器"):
+            self.assertFalse(followup.applies(q, None))
+        self.verify.side_effect = lambda _: []
+        self.assertEqual((await self.turn("那没有信号怎么办？"))["intent_status"], "needs_clarification")
+
+    async def test_local_only_survives_disambiguation(self):
+        both = dict(self.snap, confirmed_entities=list(self.rows.values()))
+        q = "不要联网，只查手册。它显示无信号怎么办？"
+        ask = await self.turn(q, snap=both)
+        self.assertEqual(ask["intent_status"], "needs_clarification")
+        self.assertEqual(ask["dialogue_state"]["pending"]["question"], q)
+        self.assertFalse(ask["item_names"])
+        result = await self.turn("第二款", snap=ask["dialogue_state"])
+        self.assertEqual(result["item_names"], [self.other])
+        self.assertIn("无信号", result["rewritten_query"])
+        self.assertNotIn("web_search", result["retrieval_plan"]["enabled_directions"])
 
 
 class Dialogue32(IsolatedAsyncioTestCase):
@@ -248,6 +358,24 @@ class Dialogue32(IsolatedAsyncioTestCase):
         next_ = await self.turn("那它支持扫描吗？")
         self.assertEqual(next_["item_names"],NAMES[:1])
         self.assertIn("支持扫描",next_["rewritten_query"])
+
+    async def test_connection_followup_ignores_other_devices_and_old_answers(self):
+        await self.list_products()
+        await self.turn("第一款支持无线吗？")
+        other = self.add("我买过其他 C300", "owned", "owned_item")
+        self.mem.engine.recall.return_value = [other]
+        self.mem.engine.recall.reset_mock()
+        self.history[-1]["text"] = "旧回复中的其他型号不应成为主体"
+        for question in ("它怎么连接电脑？", "不要联网，只查手册"):
+            result = await self.turn(question)
+            self.assertEqual(result["item_names"], NAMES[:1])
+            self.assertIn("连接电脑", result["rewritten_query"])
+            self.assertFalse(result["memory_context"] or result["chat_history"])
+            self.assertFalse(result["memory_extract"])
+        change = await self.turn("换成另一款打印机呢？")
+        self.assertEqual(change["intent_status"], "needs_clarification")
+        self.assertFalse(self.snap["confirmed_entities"] or change["item_names"])
+        self.mem.engine.recall.assert_not_awaited()
 
     async def test_archive_boundary(self):
         self.assertEqual(printers.conditions("月印3000页")["volume"].value,(3000,"页"))
