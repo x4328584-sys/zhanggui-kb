@@ -1,5 +1,9 @@
 # 掌柜智库：任务分发与 PDF 结构化解析
 
+[![主分支离线门禁](https://github.com/x4328584-sys/zhanggui-kb/actions/workflows/offline-checks.yml/badge.svg?branch=main)](https://github.com/x4328584-sys/zhanggui-kb/actions/workflows/offline-checks.yml)
+
+推送到任意分支或提交拉取请求时，[GitHub Actions 门禁](docs/GitHubActions.md)自动检查 Python 语法、依赖和全部已批准的离线入口。点击上方徽章查看运行结果和脱敏报告。
+
 ## 本地检查与独立自审
 
 在项目根目录运行。默认执行所有已批准的离线脚本。日常可选核心组或单个脚本。

@@ -1,0 +1,13 @@
+# GitHub-hosted Windows x64, Python 3.12. CPU tests only.
+-r requirements-web.txt
+-r requirements-offline.txt
+
+# Recovery imports, evaluation data, and the real CPU tensor checks.
+cryptography==50.0.2
+datasets==5.0.1
+langchain-core==1.6.9
+numpy==2.5.3
+pandas==3.0.6
+pymilvus==2.6.17
+tokenizers==0.22.2
+torch==2.11.0

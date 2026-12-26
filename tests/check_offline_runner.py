@@ -1,5 +1,6 @@
 """在临时项目中验证门禁。只派生合成脚本，不调用项目清单。"""
 import contextlib
+from copy import deepcopy
 import io
 import json
 import os
@@ -9,6 +10,7 @@ import textwrap
 import unittest
 from unittest.mock import patch
 
+import ci_checks
 import run_offline_checks as gate
 
 
@@ -41,6 +43,66 @@ class OfflineRunnerTests(unittest.TestCase):
         report = json.loads(text)
         self.assertEqual((rc, report["exit_code"]), (expected, expected))
         return report
+
+    def test_ci_syntax_does_not_echo_source(self):
+        path = self.root / "example.py"
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            path.write_text("value = 'SYNTHETIC_PRIVATE_MARKER\\q'\n", encoding="utf-8")
+            self.assertEqual(ci_checks.syntax([path]), 0)
+            path.write_text("if SYNTHETIC_PRIVATE_MARKER\n", encoding="utf-8")
+            self.assertEqual(ci_checks.syntax([path]), 1)
+        self.assertIn("Warning", buf.getvalue())
+        self.assertIn("SyntaxError", buf.getvalue())
+        self.assertNotIn("SYNTHETIC_PRIVATE_MARKER", buf.getvalue())
+
+    def test_ci_report_rejects_partial_or_inconsistent_results(self):
+        self.script("a", "pass")
+        self.script("b", "pass")
+        before = self.invoke(0)
+        path, = self.root.glob("outputs/offline_checks/*/report.json")
+        self.assertEqual(ci_checks.checked_report(self.root), before)
+        rows = before["scripts"]
+        for change in (dict(scope="group/core"), dict(scripts=rows[:1]), dict(scripts=rows[::-1]),
+                       dict(scripts=rows + rows), dict(scripts=[rows[0], rows[0]]),
+                       dict(counts={**before["counts"], "executed": 1}), dict(exit_code=1)):
+            path.write_text(json.dumps({**before, **change}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                ci_checks.checked_report(self.root)
+        for change in (dict(guarded_processes=0), dict(blocked_reason="network_connect"),
+                       dict(exit_code=1), dict(failure_location="private/path.py:1")):
+            data = deepcopy(before)
+            data["scripts"][0].update(change)
+            path.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                ci_checks.checked_report(self.root)
+        path.write_text(json.dumps(before), encoding="utf-8")
+        extra = path.parents[1] / "20010101_000000_bbbbbbbb/report.json"
+        extra.parent.mkdir()
+        extra.write_bytes(path.read_bytes())
+        with self.assertRaises(ValueError):
+            ci_checks.checked_report(self.root)
+        extra.unlink()
+        path.unlink()
+        with self.assertRaises(ValueError):
+            ci_checks.checked_report(self.root)
+
+    def test_ci_failed_report_keeps_diagnostics_only(self):
+        self.script("fail", "raise ValueError('SYNTHETIC_PRIVATE_MARKER')")
+        expected = self.invoke(1)
+        path, = self.root.glob("outputs/offline_checks/*/report.json")
+        data = deepcopy(expected)
+        data["stdout"] = data["scripts"][0]["message"] = "SYNTHETIC_PRIVATE_MARKER"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        output, summary = self.root / "step.txt", self.root / "summary.md"
+        env = dict(GITHUB_OUTPUT=output, GITHUB_STEP_SUMMARY=summary, RUNNER_TEMP=self.root)
+        self.assertEqual(ci_checks.publish(self.root, env), 1)
+        saved = Path(output.read_text(encoding="utf-8").strip().removeprefix("report="))
+        self.assertNotEqual(path, saved)
+        self.assertEqual(json.loads(saved.read_text(encoding="utf-8")), expected)
+        self.assertEqual(expected["scripts"][0]["error_type"], "ValueError")
+        self.assertIn("Failed 1", summary.read_text(encoding="utf-8"))
+        self.assertNotIn("SYNTHETIC_PRIVATE_MARKER", summary.read_text(encoding="utf-8"))
 
     def test_scope_and_manifest(self):
         self.script("a", "print('SYNTHETIC_PRIVATE_MARKER')")
