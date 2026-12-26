@@ -88,6 +88,8 @@ class TestScoring(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate([dict(query="重复",items=[])]*32,{},set(),set(),set())
 
+
+class HistoricalSeal(unittest.TestCase):
     def test_historical_seal_and_drift(self):
         # 首次执行前必须是登记时的应用。验收结束并迭代后旧入口必须拒绝复用。
         frozen = OUT / "frozen_app.json"

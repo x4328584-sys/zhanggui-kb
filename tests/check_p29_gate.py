@@ -12,10 +12,12 @@ from kb.eval.manual_audit.phase29_gate import ARMS,RAW,PATH,decision
 from kb.eval.manual_audit.phase29_combined import configure,summarize,structural
 from kb.eval.manual_audit.phase29_outside import qualify,inspect_pool
 
+FLAGS = dict(gap_only=True, table_kv=True, adjacent_steps=True)
+
 
 class Thresholds(unittest.TestCase):
     def setUp(self):
-        self.flags=dict(gap_only=True,table_kv=True,adjacent_steps=True)
+        self.flags = FLAGS.copy()
         self.diag=dict(title_increment=5,upper=2,recipe=1)
         self.arms={p:dict(n=20,positive=16,negative=4,complete=12,strict=11,gap_without_value=4,
                            wrong=0,invalid=0,source_mismatch=0,forbidden_value=0,errors=0,
@@ -91,12 +93,14 @@ class Thresholds(unittest.TestCase):
         result["context_chunks"]=[dict(pk=7,context_truncated=True,text="说明")]
         self.assertTrue(structural(case,result,catalog,{})["context_cut"])
 
+
+class ModelBoundary(unittest.TestCase):
     def test_table_uses_true_model_boundary(self):
         text="<table><tr><td>"+"安装步骤 "*1250+"目标值</td></tr></table>"
         catalog={"v":{7:dict(content=text)}}
         case=dict(kind="table",gold=[dict(pk=7,version="v",terms=["目标值"])])
         docs=[dict(pk=7,source_type="milvus",source="local",title="",text=text)]
-        with patch.dict(PROFILES,configure(self.flags)),use_query_profile(PATH):
+        with patch.dict(PROFILES,configure(FLAGS.copy())),use_query_profile(PATH):
             checks=structural(case,dict(context_chunks=[]),catalog,{7:[("设备",docs)]})
             self.assertTrue(checks["table_cut"])
 

@@ -46,6 +46,8 @@ class CheckBlind(unittest.TestCase):
                 blind.load_suite()
             validated.assert_not_called()
 
+
+class SyntheticEvidence(unittest.TestCase):
     def test_errors_do_not_expose_input(self):
         with patch.object(blind, "_load", side_effect=KeyError("private case material")):
             with self.assertRaisesRegex(ValueError, r"^blind verification failed \(KeyError\)$"):

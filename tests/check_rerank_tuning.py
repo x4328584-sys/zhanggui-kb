@@ -76,12 +76,6 @@ class RerankRules(unittest.TestCase):
                 rows = [hit("甲", .95), hit("甲", .72, text)]
                 self.assertEqual(choose(rows, q), rows[1:])
 
-    def test_real_manual_positive_quotes(self):
-        cases = {c["id"]: c for c in load_cases("dev")}
-        for code, q in (("P01","配网时按几秒？"), ("M07","菜单停留多少秒？")):
-            fragments = [hit("已选型号", .8, e["quote"]) for e in cases[code]["evidence"]]
-            self.assertTrue(choose(fragments, q))
-
     def test_no_spurious_units(self):
         for q, text in (("亮度多少尼特", "机型 Unit301，亮度调节"), ("多少个月", "开机等待30秒"),
                         ("输出多少安", "支持 A4 打印"), ("多少千克", "支持3G网络"),
@@ -120,8 +114,10 @@ class RerankRules(unittest.TestCase):
 
     def test_holdout_requires_unchanged_config(self):
         cfg = dict(split="holdout", profile="p2-guard5", at=5, device="cpu", local_cap=5)
-        with self.assertRaises(ValueError):
-            validate_acceptance({"config": dict(cfg, split="dev", local_cap=8)}, cfg, {})
+        with TemporaryDirectory() as folder, patch("kb.eval.retrieval_eval.DATA", Path(folder)):
+            (Path(folder) / "retrieval_baseline.json").write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "相同配置"):
+                validate_acceptance({"config": dict(cfg, split="dev", local_cap=8)}, cfg, {})
         with patch.object(sys,"argv",["eval","--profile","p2-guard5","--split","all",
                                       "--accept-frozen","invalid"]), patch.object(sys,"stderr",io.StringIO()), \
                 self.assertRaises(SystemExit):
@@ -168,6 +164,14 @@ class RerankRules(unittest.TestCase):
                                 complete_retained=1), dict(id="b", gold_count=0, retained=0)])
         self.assertEqual((stats["recall_at_5"],stats["mean_retained"],stats["negative_nonempty_rate"]),
                          (1,.5,0))
+
+
+class ManualQuotes(unittest.TestCase):
+    def test_real_manual_positive_quotes(self):
+        cases = {c["id"]: c for c in load_cases("dev")}
+        for code, q in (("P01","配网时按几秒？"), ("M07","菜单停留多少秒？")):
+            fragments = [hit("已选型号", .8, e["quote"]) for e in cases[code]["evidence"]]
+            self.assertTrue(choose(fragments, q))
 
 
 if __name__ == "__main__":

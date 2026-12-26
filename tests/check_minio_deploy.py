@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlsplit
 
 from minio import Minio
+from minio.error import S3Error
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from image_processing import ImageConfig, upload_image_asset
@@ -27,6 +28,7 @@ check_env = {
 client, admin = MagicMock(), MagicMock()
 client.bucket_exists.return_value = False
 admin.user_info.return_value = '{"policyName":""}'
+client.get_bucket_policy.side_effect = S3Error(MagicMock(status=404), "NoSuchBucketPolicy", None, None, None, None)
 with patch.dict("os.environ", check_env), patch("urllib.request.urlopen"), patch(
     "minio.Minio", return_value=client
 ), patch("minio.MinioAdmin", return_value=admin):
@@ -48,6 +50,9 @@ with patch.dict("os.environ", check_env), patch("urllib.request.urlopen"), patch
 ), patch("minio.MinioAdmin", return_value=admin):
     runpy.run_path(str(root / "deploy/minio/initialize.py"), run_name="__main__")
 client.make_bucket.assert_not_called()
+check.assertEqual(client.get_bucket_policy.call_count, 2)
+client.set_bucket_policy.assert_not_called()
+client.delete_bucket_policy.assert_not_called()
 admin.attach_policy.assert_not_called()
 print("PASS: private bucket initialization and application policy scope")
 

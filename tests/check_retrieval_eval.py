@@ -25,7 +25,7 @@ def case(code="A01"):
 TIMES = dict(search=11, rrf=1, rerank=4, total=16)
 
 
-class Dataset(unittest.TestCase):
+class FrozenCatalog(unittest.TestCase):
     def test_frozen_catalog(self):
         rows = load_cases("all")
         self.assertEqual(len(rows), 50)
@@ -39,6 +39,8 @@ class Dataset(unittest.TestCase):
         self.assertEqual(len({source_key(e) for c in rows for e in c["evidence"]}), 41)
         self.assertEqual(sum(len({source_key(e) for e in c["evidence"]}) == 2 for c in rows[:24]), 3)
 
+
+class Dataset(unittest.TestCase):
     def test_split_and_identity(self):
         first = case()
         other = dict(case("A02"), question="另一道题", split="holdout")

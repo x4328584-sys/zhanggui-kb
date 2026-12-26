@@ -7,6 +7,31 @@ import urllib.request
 
 from minio import Minio, MinioAdmin
 from minio.credentials import StaticProvider
+from minio.error import S3Error
+
+
+def require_private_bucket(client, bucket):
+    """只读检查专用桶，任何授权语句或无法核实的响应均交由管理员确认。"""
+    started = time.monotonic()
+    print("[INFO] Checking MinIO bucket policy", flush=True)
+    try:
+        policy = json.loads(client.get_bucket_policy(bucket))
+    except S3Error as exc:
+        if exc.code != "NoSuchBucketPolicy" or getattr(exc.response, "status", None) != 404:
+            raise SystemExit("[ERROR] MinIO bucket policy check failed (S3Error) at require_private_bucket") from None
+        result = "absent"
+    except Exception as exc:
+        raise SystemExit(f"[ERROR] MinIO bucket policy check failed ({type(exc).__name__}) "
+                         "at require_private_bucket") from None
+    else:
+        rules = policy.get("Statement") if isinstance(policy, dict) else None
+        if isinstance(rules, dict):
+            rules = [rules]
+        if not (isinstance(rules, list) and rules and
+                all(isinstance(rule, dict) and rule.get("Effect") == "Deny" for rule in rules)):
+            raise SystemExit("[ERROR] MinIO bucket policy requires manual review at require_private_bucket")
+        result = "deny-only"
+    print(f"[INFO] MinIO bucket policy checked ({result}) elapsed_s={time.monotonic()-started:.3f}", flush=True)
 
 
 if __name__ == "__main__":
@@ -26,6 +51,7 @@ if __name__ == "__main__":
                    secure=False, region="us-east-1")
     if not client.bucket_exists(bucket):
         client.make_bucket(bucket)
+    require_private_bucket(client, bucket)
     admin = MinioAdmin(endpoint="minio:9000", credentials=StaticProvider(root_user, root_password),
                        secure=False, region="us-east-1")
     policy_name = "zhanggui-images-app"

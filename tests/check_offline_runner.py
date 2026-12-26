@@ -66,6 +66,27 @@ class OfflineRunnerTests(unittest.TestCase):
         self.rows.clear()
         self.invoke(2)
 
+    def test_deployment_templates_are_scoped_and_required(self):
+        templates = ("deploy/milvus/compose.yaml", "deploy/minio/compose.yaml")
+        for relative in templates:
+            path = self.root / relative
+            path.parent.mkdir(parents=True)
+            path.write_text("services: {}", encoding="utf-8")
+            path.with_name("private.yaml").touch()
+            path.with_name("fixture.txt").touch()
+            path.with_name("fixture.txt").rename(path.with_name(".env"))
+        self.script("deploy_offline", "pass")
+        self.script("unrelated", "pass")
+        for name, expected in (("check_deploy_offline.py", templates), ("check_unrelated.py", ())):
+            with tempfile.TemporaryDirectory() as directory:
+                work = gate.workspace(self.root, Path(directory), name)
+                copied = {p.relative_to(work).as_posix() for p in (work / "deploy").rglob("*") if p.is_file()}
+                self.assertEqual(copied, set(expected))
+        (self.root / templates[0]).unlink()
+        report = self.invoke(2, "--only", "check_deploy_offline.py")
+        self.assertEqual(report["reason"], "invalid_fixture")
+        self.assertEqual(report["scripts"], [])
+
     def test_isolated_env_and_descendant(self):
         config = self.root / "fixture.txt"
         config.write_text("SYNTHETIC_GATE_VAR=SYNTHETIC_PRIVATE_MARKER", encoding="utf-8")

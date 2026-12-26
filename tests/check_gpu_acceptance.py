@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from kb.eval.phase26 import accept_gpu as gpu, gpu_quality as quality
-from kb.eval.phase25.common import developer_cases, get
+from kb.eval.phase25.common import get
 from app.query_process.tuning import current_query_tuning
 
 
@@ -58,7 +58,7 @@ class AcceptanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sent,[200,200,200])
 
     async def test_quality_denominators_and_profile_isolation(self):
-        cases=developer_cases()
+        cases=quality.developer_cases()
         docs={}
         for c in cases:
             for ref in c["evidence"]:
@@ -81,6 +81,7 @@ class AcceptanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(current_query_tuning(),previous)
         for r in reports.values():
             s=r["summary"]
+            self.assertEqual(s["failures"],0)
             self.assertEqual((s["total"],s["positive"],s["complete"],s["negative_success"]),(50,46,0,0))
 
 

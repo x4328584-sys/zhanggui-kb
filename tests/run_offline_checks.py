@@ -109,6 +109,7 @@ def sources(root):
 
 
 FIXTURES = {
+    "check_deploy_offline.py": ("deploy/milvus/compose.yaml", "deploy/minio/compose.yaml"),
     "check_manual_audit.py": ("kb/eval/manual_audit/cases.json",),
     "check_p29_pairs.py": ("kb/eval/manual_audit/phase29_pairs.json",),
     "check_integration_runner.py": ("tests/fixtures/images/page_3_image_9.jpg",),
