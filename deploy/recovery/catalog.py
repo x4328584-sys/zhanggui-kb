@@ -1,11 +1,17 @@
 """掌柜智库发布备份核对。默认只读原版本库，绝不请求之前的 IP。"""
 from collections import Counter
+from contextlib import contextmanager
+import errno
 import hashlib
 import json
 import logging
+import os
 from pathlib import Path
+import re
+import secrets
 import sqlite3
 import sys
+import tempfile
 import time
 
 from dotenv import dotenv_values
@@ -151,23 +157,222 @@ def load_state(version, name, path, *, metadata=None, expected=None):
     return state
 
 
+def _image_entries(data):
+    for result in data["results"]:
+        require(isinstance(result, dict), "图片清单条目无效")
+        key, sha = result.get("object_name"), result.get("sha256")
+        require(isinstance(key, str) and key.startswith("zhanggui-images/")
+                and ".." not in key.split("/") and "?" not in key and "\\" not in key,
+                "对象键不合法")
+        require(isinstance(sha, str) and re.fullmatch(r"[a-f0-9]{64}", sha), "图片哈希无效")
+        yield key, sha
+
+
 def collect_images(folder, bucket):
     images = {}
-    manifests = list(folder.rglob("*.images.json"))
-    if not manifests:
-        return images
-    for manifest in manifests:
+    for manifest in folder.rglob("*.images.json"):
         data = read(manifest)
         require(data["bucket"] == bucket and data["status"] == "completed", "图片清单不完整")
-        for result in data["results"]:
-            key = result["object_name"]
-            require(key.startswith("zhanggui-images/") and ".." not in key.split("/")
-                    and "?" not in key and "\\" not in key, "对象键不合法")
-            images[key] = result["sha256"]
+        for key, sha in _image_entries(data):
+            require(images.setdefault(key, sha) == sha, "同名图片哈希冲突")
     return images
 
 
-def audit(report=True):
+def _document_key(entry):
+    filename = entry.get("filename")
+    checksum = entry.get("sha256")
+    require(isinstance(filename, str) and filename and isinstance(checksum, str) and checksum,
+            "手册清单缺少文件名或哈希")
+    return hashlib.sha256((filename.casefold() + "\n" + checksum).encode()).hexdigest()
+
+
+def _progress(values, phase):
+    next_log = time.monotonic() + 10
+    for count, value in enumerate(values, 1):
+        now = time.monotonic()
+        if now >= next_log:
+            print(f"[INFO] {phase}，进度 {count}", flush=True)
+            next_log = now + 10
+        yield value
+
+
+def _load_batch_manifests(batch_root):
+    root = batch_root.resolve(strict=True)
+    manifests = {}
+    origins = {}
+    paths = _progress(root.glob("*/manifest.json"), "枚举批次清单")
+    for path in _progress(sorted(paths), "加载批次清单"):
+        resolved = path.resolve(strict=True)
+        require(resolved.is_relative_to(root), "批次清单超出目录")
+        folder = resolved.parent
+        data = read(resolved)
+        files = data.get("files")
+        require(isinstance(files, list), "批次清单文件列表无效")
+        manifests[folder] = data
+        by_path = {}
+        for entry in _progress(files, "核对批次来源"):
+            require(isinstance(entry, dict) and entry.get("source_path"), "批次清单条目无效")
+            src = Path(entry["source_path"]).resolve(strict=False)
+            if src.is_relative_to(folder):
+                require(src not in by_path, "原批次清单来源路径重复")
+                by_path[src] = entry
+        origins[folder] = by_path
+    return root, manifests, origins
+
+
+# 清单核对和恢复重写共用。扩展名后只允许查询串或完整的地址结束边界。
+IMAGE_REF = re.compile(r"https?://[^/\s()]+/zhanggui-images/(zhanggui-images/[a-f0-9]{24}/"
+                       r"[a-f0-9]{32}/[a-f0-9]{64}\.(?:jpg|jpeg|png|webp))"
+                       r"(?:\?[^)\s\]<>\"']*)?(?=$|[)\s\]<>\"'])")
+
+
+def _extract_image_keys(state):
+    keys = set()
+    for chunk in state.get("chunks") or ():
+        content = chunk.get("content")
+        if isinstance(content, str):
+            keys.update(IMAGE_REF.findall(content))
+            # 与 restore.rewrite 同口径：仍有未识别的图片地址时拒绝，避免引用漏检。
+            require("/zhanggui-images/zhanggui-images/" not in IMAGE_REF.sub("", content),
+                    "正文存在无法识别的图片地址")
+    return keys
+
+
+def _index_output_images(outputs_root, bucket):
+    started = time.monotonic()
+    print("[INFO] 开始索引原始任务图片清单", flush=True)
+    index = {}
+    scanned = 0
+    root = outputs_root.resolve(strict=True)
+    paths = _progress(root.rglob("*"), "扫描图片清单目录")
+    manifests = sorted(path for path in paths if path.match("*.images.json"))
+    for manifest in _progress(manifests, "索引原始图片清单"):
+        resolved = manifest.resolve(strict=True)
+        if not resolved.is_relative_to(root):
+            continue
+        rel_parts = resolved.relative_to(root).parts
+        if rel_parts and rel_parts[0] == "rebuilt":
+            continue
+        data = read(resolved)
+        if data.get("bucket") != bucket or data.get("status") != "completed":
+            continue
+        scanned += 1
+        folder = resolved.parent.parent if resolved.parent.name == "images" else resolved.parent
+        for key, sha in _image_entries(data):
+            require(index.setdefault(key, (folder, sha))[1] == sha, "同名图片哈希冲突")
+    print(f"[INFO] 原始任务图片清单 {scanned} 份，对象 {len(index)} 个，耗时 {time.monotonic()-started:.1f}s",
+          flush=True)
+    return index
+
+
+def _verify_batch_pdfs(batch_root):
+    if not batch_root.exists():
+        print("[WARNING] 批次目录不存在，跳过手册 PDF 核对", flush=True)
+        return [], 0
+    started = time.monotonic()
+    next_log = started + 10
+    print("[INFO] 开始核对批次手册 PDF", flush=True)
+    root, manifests, origins = _load_batch_manifests(batch_root)
+    sources = []
+    cross_batch = 0
+    seen_entries = set()
+    for folder, data in manifests.items():
+        for entry in data["files"]:
+            source = Path(entry["source_path"]).resolve(strict=True)
+            require((folder, source) not in seen_entries, "批次清单来源路径重复")
+            seen_entries.add((folder, source))
+            expected_sha = entry.get("sha256")
+            require(isinstance(expected_sha, str) and expected_sha, "原始手册缺少哈希")
+            if source.is_relative_to(folder):
+                require(digest(source) == expected_sha, "原始手册哈希错误")
+                if "batch_document_key" in entry:
+                    require(entry["batch_document_key"] == _document_key(entry), "原始手册文档标识不一致")
+            else:
+                require(source.is_relative_to(root), "跨批次手册超出批次目录")
+                parts = source.relative_to(root).parts
+                require(len(parts) >= 2, "跨批次手册缺少原批次目录")
+                origin_dir = (root / parts[0]).resolve()
+                require(origin_dir != folder and origin_dir in origins, "跨批次手册缺少原批次清单")
+                origin_entry = origins[origin_dir].get(source)
+                require(origin_entry is not None, "跨批次手册未在原批次清单登记")
+                require(digest(source) == expected_sha == origin_entry.get("sha256"),
+                        "跨批次手册哈希不一致")
+                doc_key = _document_key(entry)
+                origin_key = _document_key(origin_entry)
+                require(entry.get("filename") == origin_entry.get("filename") and doc_key == origin_key,
+                        "跨批次手册文档标识不一致")
+                if "batch_document_key" in entry:
+                    require(entry["batch_document_key"] == doc_key, "跨批次手册文档标识不一致")
+                if "batch_document_key" in origin_entry:
+                    require(origin_entry["batch_document_key"] == origin_key, "原批次手册文档标识不一致")
+                cross_batch += 1
+            sources.append(expected_sha)
+            now = time.monotonic()
+            if now >= next_log:
+                print(f"[INFO] 已核对手册 PDF {len(sources)}，跨批次引用 {cross_batch}", flush=True)
+                next_log = now + 10
+    print(f"[INFO] 手册 PDF 核对完成：总计 {len(sources)}，跨批次引用 {cross_batch}，耗时 {time.monotonic()-started:.1f}s",
+          flush=True)
+    return sources, cross_batch
+
+
+@contextmanager
+def _manifest_lock(dest):
+    # 锁定独立文件。替换清单时它不变，进程退出会释放锁，不删除锁文件。
+    with dest.with_name(dest.name + ".lock").open("a+b") as lock:
+        lock.seek(0)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise
+            print("[WARNING] 恢复清单正在写入，本次未覆盖，请重新核对后重试", flush=True)
+            raise BlockingIOError("恢复清单正在写入") from None
+        yield
+
+
+def _write_manifest_atomic(manifest, dest):
+    require(dest.suffix.lower() == ".json", "恢复清单须为 JSON 文件")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(manifest, ensure_ascii=False, indent=2)
+    with _manifest_lock(dest):
+        _replace_manifest(dest, payload)
+
+
+def _replace_manifest(dest, payload):
+    if dest.exists():
+        old_bytes = dest.read_bytes()
+        if old_bytes.decode("utf-8-sig").replace("\r\n", "\n") == payload:
+            print("[INFO] 恢复清单无变化，保留原文件", flush=True)
+            return
+        backup = dest.with_name(
+            f"{dest.stem}.before-{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}{dest.suffix}"
+        )
+        with backup.open("xb") as stream:
+            stream.write(old_bytes)
+        require(backup.read_bytes() == old_bytes, "旧清单备份校验失败")
+        print(f"[INFO] 已备份旧恢复清单：{backup.name}", flush=True)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb", dir=dest.parent,
+            prefix=dest.name + ".", suffix=".part", delete=False,
+        ) as stream:
+            temp_path = Path(stream.name)
+            stream.write(payload.encode("utf-8"))
+        os.replace(temp_path, dest)
+        temp_path = None
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+
+
+def audit(report=True, output_path=None):
     from kb.import_process.item_services import load_item_config
     from kb.import_process.milvus_auto_import import prepare_import_chunks
     env = dotenv_values(ROOT / ".env", interpolate=False)
@@ -176,6 +381,7 @@ def audit(report=True):
     rows = list(snapshot(env))
     stats = Counter(versions=len(rows))
     images, folders, documents = {}, set(), []
+    referenced_keys = set()
     print(f"[INFO] 只读核对 {len(rows)} 个有效版本", flush=True)
     for index, (version, name, path) in enumerate(rows, 1):
         metadata = {}
@@ -184,6 +390,8 @@ def audit(report=True):
             prepared = prepare_import_chunks(doc, settings)
             stats["chunks"] += len(prepared["records"])
             stats["documents"] += 1
+        chunk_refs = _extract_image_keys(state)
+        referenced_keys.update(chunk_refs)
         for folder in sorted({(ROOT / p).parent for p in metadata["checkpoints"]} or {path.parent.parent}):
             folders.add(folder)
             found = collect_images(folder, env["MINIO_BUCKET"])
@@ -194,6 +402,19 @@ def audit(report=True):
                           **metadata, "chunks":len(state["chunks"])})
         if index % 5 == 0 or index == len(rows):
             print(f"[INFO] 版本 {index}/{len(rows)}，已校验 {stats['chunks']} 个切片", flush=True)
+    missing = referenced_keys.difference(images)
+    if missing:
+        output_index = _index_output_images(ROOT / "outputs", env["MINIO_BUCKET"])
+        require(missing.issubset(output_index), "缺少引用图片的原始清单")
+        # 目录只用于查找本地原件，不能将同目录的其他对象一并加入恢复清单。
+        fallback_folders = {output_index[key][0] for key in missing}
+        folders.update(fallback_folders)
+        images.update((key, sha) for key, (_, sha) in output_index.items() if key in missing)
+        print(f"[INFO] 从原始任务清单补齐引用图片 {len(missing)} 个，匹配目录 {len(fallback_folders)} 个",
+              flush=True)
+    images = {key: sha for key, sha in images.items() if key in referenced_keys}
+    require(images.keys() == referenced_keys, "正文引用图片缺少清单记录")
+    require(all(Path(key).stem == sha for key, sha in images.items()), "图片对象键与哈希不符")
     local = {}
     paths = sorted({p for folder in folders for p in folder.rglob("*")
                     if p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp") and p.is_file()})
@@ -205,21 +426,17 @@ def audit(report=True):
     require(not set(images.values()).difference(local), "缺少图片原件")
     stats["objects"] = len(images)
     stats["image_contents"] = len(set(images.values()))
-    sources = []
-    for p in (ROOT/"outputs/manuals_batch").glob("*/manifest.json"):
-        for entry in read(p)["files"]:
-            source = Path(entry["source_path"]).resolve(strict=True)
-            require(source.is_relative_to(p.parent) and digest(source) == entry["sha256"], "原始手册哈希错误")
-            sources.append(entry["sha256"])
-    stats.update(pdf_files=len(sources), pdf_contents=len(set(sources)))
+    sources, cross_batch = _verify_batch_pdfs(ROOT / "outputs/manuals_batch")
+    stats.update(pdf_files=len(sources), pdf_contents=len(set(sources)),
+                 cross_batch_pdfs=cross_batch)
     manifest = {"counts":dict(stats), "documents":documents,
                 "images":{k:{"sha256":v, "file":str(local[v].relative_to(ROOT))} for k,v in images.items()}}
     if report:
-        PRIVATE.mkdir(parents=True, exist_ok=True)
-        dest = PRIVATE/"verified.json"
-        temp = dest.with_suffix(".part")
-        temp.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-        temp.replace(dest)
+        private_root = PRIVATE.resolve()
+        dest = (Path(output_path) if output_path is not None else private_root / "verified.json").resolve(strict=False)
+        require(dest.is_relative_to(private_root), "输出清单超出私有恢复目录")
+        _write_manifest_atomic(manifest, dest)
+        print(f"[INFO] 恢复清单已就绪：{dest.name}", flush=True)
     print("[INFO] 本地核对通过", dict(stats), f"{time.monotonic()-start:.1f}s", flush=True)
     return manifest
 

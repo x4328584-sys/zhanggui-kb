@@ -8,17 +8,13 @@ import json
 import logging
 import os
 from pathlib import Path
-import re
 import tempfile
 import time
 
-from catalog import ROOT, PRIVATE, audit, document_states, load_state, read, require, snapshot
+from catalog import IMAGE_REF, ROOT, PRIVATE, audit, document_states, load_state, read, require, snapshot
 from client import folder, unpack
 from dotenv import dotenv_values
 from settings import client_config
-
-IMAGE = re.compile(r"https?://[^/\s()]+/zhanggui-images/(zhanggui-images/[a-f0-9]{24}/"
-                   r"[a-f0-9]{32}/[a-f0-9]{64}\.(?:jpg|jpeg|png|webp))(?:\?[^)\s\]<>\"']*)?")
 
 
 def rewrite(state, images, base):
@@ -30,8 +26,8 @@ def rewrite(state, images, base):
         used.add(key)
         return base.rstrip("/") + "/" + key
     for chunk in state["chunks"]:
-        text = IMAGE.sub(replace,chunk["content"])
-        require("/zhanggui-images/zhanggui-images/" not in IMAGE.sub("",text),
+        text = IMAGE_REF.sub(replace,chunk["content"])
+        require("/zhanggui-images/zhanggui-images/" not in IMAGE_REF.sub("",text),
                 "仍有未处理的图片地址")
         chunk["content"] = text
         chunk.pop("pk", None)
@@ -63,6 +59,8 @@ def checked_states(env, manifest, config):
 
 
 def preflight(env, manifest, config):
+    images = manifest["images"]
+    require(isinstance(images, dict), "图片清单无效")
     found, documents = set(), set()
     for i,(state, records, used) in enumerate(checked_states(env,manifest,config),1):
         found.update(used)
@@ -71,6 +69,8 @@ def preflight(env, manifest, config):
             documents.add(record["id"])
         if i%10==0:
             print(f"[INFO] 商品与图片引用 {i}/{len(manifest['documents'])}",flush=True)
+    require(found == images.keys(), "恢复清单包含正文未引用的图片")
+    require(all(Path(key).stem == images[key]["sha256"] for key in found), "图片对象键与哈希不符")
     print("[INFO] 可重建的商品主体和正文引用图片",len(documents),len(found),flush=True)
     return documents
 

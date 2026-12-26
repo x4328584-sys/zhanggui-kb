@@ -90,11 +90,15 @@ def check_index(env, manifest):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--pdf",action="store_true")
+    parser.add_argument("--manifest",type=Path)
     args=parser.parse_args()
     env=dotenv_values(ROOT/".env",interpolate=False)
     require(env["MILVUS_URI"]=="http://127.0.0.1:19531" and env["MINIO_ENDPOINT"]=="http://127.0.0.1:19000"
             and env["MINERU_API_URL"]=="http://127.0.0.1:18000","new endpoints only")
-    manifest=read(PRIVATE/"verified.json")
+    manifest_path = (args.manifest or PRIVATE/"verified.json").resolve(strict=True)
+    require(manifest_path.is_relative_to(PRIVATE.resolve()),"manifest outside private recovery dir")
+    print(f"[INFO] 验收清单：{manifest_path.name}",flush=True)
+    manifest=read(manifest_path)
     check_index(env,manifest)
     check_assets(env,manifest)
     if args.pdf:
