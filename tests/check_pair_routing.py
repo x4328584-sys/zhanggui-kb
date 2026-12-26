@@ -10,8 +10,10 @@ import unittest
 from unittest.mock import patch
 
 from app.query_process.dialogue.subjects import choose, device_categories, refers_to_device
+from app.query_process.agent.prompts.query_plan import build_query_plan_messages
 from app.query_process.query_planning import (needs_query_plan, is_scoped_comparison,
-    single_query_plan, pair_fallback, split_covers_pair, validate_query_plan)
+    single_query_plan, pair_fallback, split_covers_pair, validate_query_plan,
+    is_open_replacement, replacement_fallback)
 from app.query_process.tuning import use_query_profile
 
 planner = import_module("app.query_process.agent.nodes.node_query_plan")
@@ -100,6 +102,70 @@ class Pairs(unittest.IsolatedAsyncioTestCase):
             out=await planner.node_query_plan(s)
         self.assertEqual([t["item_names"] for t in out["query_plan"]["subqueries"]],[[],[OLD]])
         self.assertNotIn(OLD,out["query_plan"]["subqueries"][0]["query"])
+
+    def test_catalog_exception_requires_verified_open_replacement(self):
+        s = state("我想换一台电脑，跟我以前的相比，开机有什么区别？")
+        s.update(memory_comparison=True, item_names=[OLD], confirmed_entities=[dict(name=OLD)])
+        fact = dict(s["memory_context"][0], confirmed_item=OLD)
+        s["memory_context"] = [fact]
+        before = deepcopy(s)
+        valid = replacement_fallback(s)
+        self.assertEqual(validate_query_plan(valid, s), valid)
+        self.assertIn("换购比对例外", build_query_plan_messages(s)[0]["content"])
+        self.assertEqual([q["item_names"] for q in valid["subqueries"]], [[], [OLD]])
+        for bad in (dict(s, memory_comparison=False), dict(s, memory_context=[]),
+                    dict(s, memory_context=[dict(fact, confirmed_item=MORE)]),
+                    dict(s, memory_context=[dict(fact, category="buying_pref")]),
+                    dict(s, original_query="我之前那台电脑和其他电脑的区别？"),
+                    dict(s, original_query=f"换成{NEW}跟我之前那台电脑相比如何？"),
+                    dict(s, confirmed_entities=[dict(name=NEW)]),
+                    dict(s, item_names=[OLD, NEW])):
+            with self.subTest():
+                self.assertFalse(is_open_replacement(bad))
+                self.assertNotIn("换购比对例外", build_query_plan_messages(bad)[0]["content"])
+                self.assertRaises(ValueError, validate_query_plan, valid, bad)
+                self.assertRaises(ValueError, replacement_fallback, bad)
+        for step, edit in ((0, dict(query="电脑开机")), (0, dict(query="推荐" + OLD)),
+                           (0, dict(query="推荐电脑", use_web=True)),
+                           (1, dict(query="选购新设备", item_names=[]))):
+            invalid = deepcopy(valid)
+            invalid["subqueries"][step].update(edit)
+            self.assertRaises(ValueError, validate_query_plan, invalid, s)
+        self.assertEqual(s, before)
+
+    def test_operating_modes_and_negated_purchases_keep_old_scope(self):
+        s = state("我想换一台电脑，跟我以前的相比，开机有什么区别？")
+        s.update(memory_comparison=True, item_names=[OLD], confirmed_entities=[dict(name=OLD)])
+        s["memory_context"][0]["confirmed_item"] = OLD
+        plan = replacement_fallback(s)
+        for profile in ("baseline", "p26-subject", "p32-combined"):
+            with use_query_profile(profile):
+                for question in ("切换到节能模式，跟标准模式相比有什么区别？",
+                                 "我之前那台电脑切换到节能模式，跟标准模式相比有什么区别？",
+                                 "我不打算换购，之前那台电脑两种模式有什么区别？",
+                                 "我想换一款浏览器，跟我以前的相比，启动速度有什么区别？",
+                                 "推荐一款电脑壁纸，跟我之前用的相比如何？",
+                                 "我想换一款壁纸，跟我以前电脑的壁纸相比有什么区别？",
+                                 "我之前那台电脑的推荐设置和标准模式相比如何？"):
+                    with self.subTest(profile=profile, question=question):
+                        current = dict(s, original_query=question, rewritten_query=question)
+                        self.assertNotIn("换购比对例外", build_query_plan_messages(current)[0]["content"])
+                        self.assertRaises(ValueError, validate_query_plan, plan, current)
+                for question in ("我想换台电脑，跟我以前的相比谁更轻？",
+                                 "换一款更轻的笔记本电脑，跟我以前的相比如何？",
+                                 "推荐一台电脑，和我之前那台有什么区别？"):
+                    current = dict(s, original_query=question, rewritten_query=question)
+                    self.assertIn("换购比对例外", build_query_plan_messages(current)[0]["content"])
+
+    def test_legacy_flag_cannot_open_ordinary_or_mismatched_comparison(self):
+        s = state("我想换一台电脑，跟我以前的相比，开机有什么区别？")
+        s.update(memory_comparison=True, item_names=[OLD], confirmed_entities=[dict(name=OLD)])
+        s["memory_context"][0]["confirmed_item"] = OLD
+        plan = replacement_fallback(s)
+        with use_query_profile("baseline"):
+            self.assertEqual(validate_query_plan(plan, s), plan)
+            for query in ("我之前那台电脑跟其他电脑有什么区别？", f"换一台电脑跟{NEW}相比如何？"):
+                self.assertRaises(ValueError, validate_query_plan, plan, dict(s, original_query=query))
 
     def test_scope_guards(self):
         q=f"{OLD}和{NEW}有什么区别？"

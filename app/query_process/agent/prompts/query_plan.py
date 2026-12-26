@@ -2,7 +2,7 @@
 
 import json
 
-from app.query_process.query_planning import get_query_plan_context
+from app.query_process.query_planning import get_query_plan_context, is_open_replacement
 from workflow_logging import logger, log_step
 
 QUERY_PLAN_SYSTEM_PROMPT = """你是知识库检索的查询规划器。只返回严格 JSON，不要 Markdown 或解释。
@@ -45,7 +45,7 @@ def build_query_plan_messages(state: dict) -> list[dict]:
         prompt += ("\n把条件转换成手册中的技术属性词，例如双面打印、无线连接、月打印量、接口、适用面积、噪声。"
                    "客户需要某能力不代表产品具备它，客户预算也不是商品价格。"
                    "不得复制客户自述、记忆标记或仅来自记忆的金额和面积。型号范围使用已确认的 item_names。")
-        if state.get("memory_comparison"):
+        if is_open_replacement(state, allow_legacy=True):
             prompt += ("\n换购比对例外：拆为至少两题。新机选购问题明确写‘适合’或‘推荐’，"
                        "禁止写旧型号，item_names 必须为空。旧机问题必须保留已确认型号和对应 item_names。")
     logger.info("[build_query_plan_messages] 当前问题字符=%d | 商品数=%d | 输出=messages",

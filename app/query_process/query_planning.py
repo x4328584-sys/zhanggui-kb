@@ -157,13 +157,26 @@ def split_covers_pair(plan, names):
     return covered==set(names)
 
 
-def is_open_replacement(state):
-    """只接受客户记忆模块复核过的旧机和明确的开放换购请求。"""
-    tuning = current_query_tuning()
+def is_open_replacement(state, *, allow_legacy=False):
+    """校验换购意图和旧机。旧配置可校验已有计划，但不触发新配置的自动回退。"""
     names = state.get("item_names") or []
-    return bool(tuning and tuning.ground_subject and state.get("memory_comparison") is True
-                and len(names)==1 and any(m.get("confirmed_item")==names[0]
-                                         for m in state.get("memory_context",[])))
+    if state.get("memory_comparison") is not True or len(names) != 1:
+        return False
+    old = names[0]
+    entities = state.get("confirmed_entities")
+    if entities is not None and (not isinstance(entities, list) or len(entities) != 1
+                                 or not isinstance(entities[0], dict) or entities[0].get("name") != old):
+        return False
+    question = state.get("original_query") or state.get("original_question") or ""
+    facts = state.get("memory_context") or []
+    confirmed = [m for m in facts if m.get("confirmed_item")]
+    if any(m.get("category") != "owned_item" or m["confirmed_item"] != old for m in confirmed):
+        return False
+    from app.query_process.dialogue.subjects import open_comparison
+    tuning = current_query_tuning()
+    if tuning and tuning.ground_subject:
+        return bool(confirmed and open_comparison(question))
+    return bool(allow_legacy and open_comparison(question, legacy_old=old))
 
 
 def replacement_fallback(state):
@@ -244,7 +257,7 @@ def validate_query_plan(value, state: dict) -> dict:
     known_identifiers = _model_identifiers("\n".join(
         [context["query"], context["original_query"], *context["item_names"]]))
     depths, found_edge, seen_queries = {}, False, set()
-    allow_catalog = mode != "single" and state.get("memory_comparison") is True
+    allow_catalog = mode != "single" and is_open_replacement(state, allow_legacy=True)
     has_scoped_step = False
     for index, step in enumerate(steps, 1):
         if not isinstance(step, dict) or set(step) != STEP_KEYS:
@@ -290,7 +303,7 @@ def validate_query_plan(value, state: dict) -> dict:
                 raise ValueError("子查询不得启用已关闭方向，方向标记必须为布尔值")
         if mode == "single" and (query != context["query"] or names != context["item_names"]):
             raise ValueError("单题计划必须完整保留父问题与商品范围")
-    if allow_catalog and not has_scoped_step:
+    if mode != "single" and state.get("memory_comparison") is True and not has_scoped_step:
         raise ValueError("换购比较必须保留原商品检索")
     if (mode == "sequential") != found_edge:
         raise ValueError("依赖关系与计划模式不一致")

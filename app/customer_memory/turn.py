@@ -262,9 +262,9 @@ async def handle(state, memory, dialogue):
                 hints = [{"role":"user", "content":"此前自述的在用产品，仅供对齐候选："+"；".join(owned[:3])}]
             updates = await dialogue(text, history+hints, snap, task)
     name = updates.pop("verified_owned_name",None)
-    if name:
-        doc = supporting_fact(name,facts)
-        facts = [{**m,"confirmed_item":name} if m["id"]==doc else m for m in facts]
+    owned_id = supporting_fact(name, facts) if name else None
+    if owned_id:
+        facts = [{**m,"confirmed_item":name} if m["id"]==owned_id else m for m in facts]
     updates["dialogue_state"] = upgrade(updates["dialogue_state"])
     updates.update(memory_context=facts, memory_extract=extract, memory_control=product,
                    original_question=question, original_query=question)
@@ -273,12 +273,13 @@ async def handle(state, memory, dialogue):
         updates["retrieval_plan"] = {**plan, "enabled_directions":[d for d in plan.get("enabled_directions", [])
                                                                     if d != "web_search"]}
         tuning = current_query_tuning()
+        names = updates.get("item_names") or []
         if tuning and tuning.ground_subject:
-            updates["memory_comparison"] = bool(name and len(updates.get("item_names",[]))==1
+            updates["memory_comparison"] = bool(owned_id and names == [name]
                                                 and open_comparison(question))
         else:
-            updates["memory_comparison"] = bool(updates.get("item_names") and
+            updates["memory_comparison"] = bool(len(names) == 1 and
                 any(f["category"]=="owned_item" for f in facts) and
-                re.search("换|选购|推荐|配台|买一台", question) and re.search("比|差多少|区别",question))
+                open_comparison(question, legacy_old=names[0]))
     logger.info("[memory.turn] 商品确认=%s | 召回有效=%d | 待抽取=%s", product,len(facts),extract)
     return updates

@@ -136,10 +136,27 @@ def _comparison(query):
     return bool(PAIR.search(query) and _OLD_SIDE.search(query) and _model_identifiers(query))
 
 
-def open_comparison(query):
-    return bool(_REFERENCE.search(query) and not _model_identifiers(query)
-                and re.search(r"换|选购|推荐|配(?:一)?台|买一台",query)
-                and (PAIR.search(query) or "比" in query))
+# 只取选购动作直接指向的设备。量词、后句里的旧机名或“电脑壁纸”的前缀都不能单独放开目录。
+_PURCHASE_TARGETS = "|".join(map(re.escape, (*PRODUCT_CATEGORIES, "笔记本电脑", "新机", "机器", "机型")))
+_DEVICE_PURCHASE = re.compile(
+    r"(?<![切交])(?:以旧换新|换购|(?:换购|换|买|配|选购|推荐)(?:另?一?[台部款个辆])?"
+    r"(?:[^，。！？,;；!?和与跟比]{1,12}的)?(?:新款?|新的)?"
+    rf"(?:{_PURCHASE_TARGETS}))"
+    r"(?=$|[\s，。！？,;；!?和与跟比]|对比|相比|来对照)"
+)
+_NO_PURCHASE = re.compile(r"(?:不[想要]|不打算|不准备|不需要|不考虑|并非|不是|无需|不)(?:想|要|再|打算)?$")
+
+
+def open_comparison(query, *, legacy_old=None):
+    """明确选购设备并比较。旧配置允许原问点名旧机，不把模式切换当换购。"""
+    purchase = _DEVICE_PURCHASE.search(query)
+    if not purchase or _NO_PURCHASE.search(query[:purchase.start()].rstrip()) or not PAIR.search(query):
+        return False
+    identifiers = _model_identifiers(query)
+    if legacy_old:
+        return bool(not (identifiers - _model_identifiers(legacy_old))
+                    and (_REFERENCE.search(query) or legacy_old in query or identifiers))
+    return bool(_REFERENCE.search(query) and not identifiers)
 
 
 def refers_to_device(query):
