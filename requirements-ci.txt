@@ -1,6 +1,7 @@
 # GitHub-hosted Windows x64, Python 3.12. CPU tests only.
 -r requirements-web.txt
 -r requirements-offline.txt
+ruff==0.15.7
 
 # Recovery imports, evaluation data, and the real CPU tensor checks.
 cryptography==50.0.2

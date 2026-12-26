@@ -2,7 +2,7 @@
 
 [![主分支离线门禁](https://github.com/x4328584-sys/zhanggui-kb/actions/workflows/offline-checks.yml/badge.svg?branch=main)](https://github.com/x4328584-sys/zhanggui-kb/actions/workflows/offline-checks.yml)
 
-推送到任意分支或提交拉取请求时，[GitHub Actions 门禁](docs/GitHubActions.md)自动检查 Python 语法、依赖和全部已批准的离线入口。点击上方徽章查看运行结果和脱敏报告。
+推送或提交拉取请求时，[GitHub Actions 门禁](docs/GitHubActions.md)检查敏感信息、Python 语法、新增行缺陷、文档链接、依赖和全部已批准的离线入口，并提示受保护文件变更。公开仓库请先[配置本地提交前检查](docs/提交前与增量检查.md)。点击上方徽章查看运行结果和脱敏报告。
 
 ## 本地检查与独立自审
 
@@ -22,7 +22,9 @@
 
 [客户记忆 V2 启动、服务检查和验证](docs/customer_memory_v2.md) · [共享推理接口](docs/customer_memory_tei.md) · [客户记忆工作流](docs/customer_memory_turn.md)
 
-[P33 正式验收报告](outputs/retrieval_eval/p33_acceptance/P33正式验收报告.md) · [正式验收方法](docs/P33正式验收方法.md) · [性能开发对照](outputs/retrieval_eval/p33_perf/P33性能与盲测准备.md) · [按需检索与主体确认](docs/P33按需检索和主体确认.md) · [独立盲测集](docs/P33独立盲测集.md) · [复现与预登记](docs/P33性能对照方法.md)
+[正式验收方法](docs/P33正式验收方法.md) · [按需检索与主体确认](docs/P33按需检索和主体确认.md) · [独立盲测集](docs/P33独立盲测集.md) · [复现与预登记](docs/P33性能对照方法.md)
+
+本机运行后可查看 `outputs/retrieval_eval/p33_acceptance/P33正式验收报告.md` 和 `outputs/retrieval_eval/p33_perf/P33性能与盲测准备.md`。这些报告仅保留在本机。
 
 组合模式由 [deploy/memory/start.ps1](deploy/memory/start.ps1) 启动。[掌柜普通问答](http://127.0.0.1:8000/query.html) 默认使用 `p32-combined` 并启用手册优先，无需试用开关。拾忆使用 8001 端口。原 Web 入口仍默认关闭长期记忆。详见[切换配置与回滚](docs/customer_memory_v2.md#切换配置与回滚)和[普通会话与发布验收](docs/P34普通会话与发布验收.md)。
 

@@ -1,4 +1,5 @@
-"""GitHub Actions 的语法检查和离线门禁报告核对。"""
+"""GitHub Actions 与本地检查。发现违规退出 1，无法完成核验退出 2。"""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -7,6 +8,10 @@ import subprocess
 import sys
 import tempfile
 import warnings
+
+import ci_git
+import ci_policy
+import ci_static
 
 
 def syntax(paths):
@@ -19,10 +24,10 @@ def syntax(paths):
                 warnings.simplefilter("always")
                 compile(path.read_bytes(), str(path), "exec", dont_inherit=True)
             for warning in captured:
-                print(f"{str(path)!r} line {warning.lineno} ({warning.category.__name__})")
+                print(f"{ci_policy.display(path.as_posix())} line {warning.lineno} ({warning.category.__name__})")
         except (SyntaxError, ValueError, OSError) as exc:
             failures += 1
-            print(f"{str(path)!r} line {getattr(exc, 'lineno', None)} ({type(exc).__name__})")
+            print(f"{ci_policy.display(path.as_posix())} line {getattr(exc, 'lineno', None)} ({type(exc).__name__})")
     print(f"Checked {len(paths)} Python files, {failures} failed")
     return int(failures > 0 or not paths)
 
@@ -79,11 +84,35 @@ def publish(root, env):
     return report["exit_code"]
 
 
-def main():
-    if sys.argv[1:] == ["syntax"]:
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("syntax", "report", "links"):
+        commands.add_parser(name)
+    for name in ("protected", "lint"):
+        commands.add_parser(name).add_argument("--base")
+    scan = commands.add_parser("secrets").add_mutually_exclusive_group()
+    scan.add_argument("--staged", action="store_true")
+    scan.add_argument("--base")
+    commands.add_parser("deps").add_argument("--profile", choices=ci_static.LOCKS, default="cuda")
+    args = parser.parse_args(argv)
+    if args.command == "protected":
+        return ci_policy.protected(ci_git.changed(ci_git.base_commit(args.base)))
+    if args.command == "secrets":
+        base = None
+        if not args.staged and (args.base or os.getenv("GITHUB_ACTIONS")):
+            base = ci_git.base_commit(args.base)
+        return ci_policy.secrets(args.staged, base)
+    if args.command == "lint":
+        return ci_static.lint(ci_git.base_commit(args.base))
+    if args.command == "links":
+        return ci_static.links()
+    if args.command == "deps":
+        return ci_static.deps(args.profile)
+    if args.command == "syntax":
         raw = subprocess.check_output(["git", "ls-files", "-z", "--", "*.py"])
         return syntax([Path(p.decode("utf-8")) for p in raw.split(b"\0") if p])
-    if sys.argv[1:] == ["report"]:
+    if args.command == "report":
         return publish(Path.cwd().resolve(), os.environ)
     return 2
 

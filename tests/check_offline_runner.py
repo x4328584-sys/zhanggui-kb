@@ -5,12 +5,16 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import textwrap
 import unittest
 from unittest.mock import patch
 
 import ci_checks
+import ci_git
+import ci_policy
+import ci_static
 import run_offline_checks as gate
 
 
@@ -252,6 +256,150 @@ class OfflineRunnerTests(unittest.TestCase):
         with patch.object(gate, "run_one", side_effect=OSError("SYNTHETIC_PRIVATE_MARKER")) as run:
             self.assertEqual(self.invoke(2)["reason"], "runner_error")
             self.assertEqual(run.call_count, 1)
+
+
+class StaticGateTests(unittest.TestCase):
+    def test_secret_patterns_including_templates_and_encoded_text(self):
+        def codes(name, raw):
+            return {code for _, code in ci_policy.findings(name, raw)}
+
+        for name in (".env", ".ENV.dev", "app/.env.test", ".local/cache", "dir/.LOCAL/data",
+                     "dir/cert.p12", "config/client.key"):
+            self.assertTrue(codes(name, b""))
+        self.assertFalse(codes("app/.env.example", b"KEY=\n"))
+        marker = b"SYNTHETIC_PRIVATE_MARKER"
+        for value, code in (
+            (b"-----BEGIN " + b"OPENSSH PRIVATE KEY-----", "private-key"),
+            (b"mongodb+srv://user:" + marker + b"@db.invalid", "database-uri"),
+            (b"milvus://user:" + marker + b"@db.invalid", "database-uri"),
+            (b"https://user:" + marker + b"@db.invalid", "database-uri"),
+            (b"x-amz-signature" + b"=" + marker, "signed-url"),
+            (b"ghp_" + marker, "api-key"), (b"sk-" + marker, "api-key"),
+            (b"AKIA" + b"A" * 16, "api-key"),
+        ):
+            for name in ("app/.env.example", "tests/check_logging.py", "dir/other.txt"):
+                self.assertIn(code, codes(name, value))
+                self.assertIn(code, codes(name, value.decode().encode("utf-16")))
+        self.assertFalse(codes("x", b"mongodb://test:" + b"$" + b"{DB_PASSWORD}@db.invalid"))
+        self.assertFalse(codes("x", b"X-Amz-Signature" + b"="))
+
+    def test_secret_exception_is_exact_and_diagnostics_are_private(self):
+        line = b"X-Amz-Signature" + b"=SYNTHETIC_PRIVATE_MARKER"
+        key = ci_policy.sha256(line).hexdigest()
+        with patch.dict(ci_policy.SAMPLE_SIGNATURES, {"sample.py": key}):
+            self.assertFalse(list(ci_policy.findings("sample.py", line)))
+            self.assertTrue(list(ci_policy.findings("sample.py", line + b"2")))
+            self.assertTrue(list(ci_policy.findings("other.py", line)))
+        buf = io.StringIO()
+        with patch.object(ci_git, "blobs", return_value=[("test.txt", b"ok\n" + line)]), \
+                contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            self.assertEqual(ci_checks.main(["secrets", "--staged"]), 1)
+        self.assertIn("test.txt:2 [signed-url]", buf.getvalue())
+        self.assertNotIn("SYNTHETIC_PRIVATE_MARKER", buf.getvalue())
+        self.assertNotIn("::error", ci_policy.display("a\n::error::x"))
+
+    def test_index_and_transient_versions(self):
+        oid = b"a" * 40
+        status = b"100644 " + oid + b" 0\t"
+        with patch.object(ci_git, "git", side_effect=[
+            b"a.py\0", status + b"a.py\0" + status + b"b.py\0",
+        ]):
+            self.assertEqual(list(ci_git.index_entries(True)), [("a.py", oid)])
+        with patch.object(ci_git, "git", side_effect=[
+            b"commit\n", b":000000 100644 " + b"0" * 40 + b" " + oid + b" A\0old.env\0",
+        ]):
+            self.assertEqual(list(ci_git.revisions("base")), [("old.env", oid)])
+        with patch.object(ci_git, "git", side_effect=[oid + b" blob 3\n", oid + b" blob 3\nabc\n"]):
+            self.assertEqual(list(ci_git.blobs([(".env", oid), ("b.py", oid)])),
+                             [(".env", b"abc"), ("b.py", b"abc")])
+        with patch.object(ci_git, "git", return_value=b""):
+            with self.assertRaises(ValueError):
+                list(ci_git.blobs([("a.py", oid)]))
+
+    def test_first_push_checks_file_added_and_deleted_before_head(self):
+        oid = b"a" * 40
+        version = b":000000 100644 " + b"0" * 40 + b" " + oid + b" A\0gone.txt\0"
+        data = b"ghp_" + b"SYNTHETIC_PRIVATE_MARKER"
+        header = oid + b" blob " + str(len(data)).encode() + b"\n"
+        buf = io.StringIO()
+        # 当前索引无此文件。第一笔提交新增、第二笔已删除，AMT 过滤仅返回新增版本。
+        with patch.object(ci_git, "git", side_effect=[
+            b"", b"tree\n", version, header, header + data + b"\n",
+        ]) as calls, contextlib.redirect_stdout(buf):
+            self.assertEqual(ci_policy.secrets(base="empty-tree"), 1)
+        self.assertIn("gone.txt:1 [api-key]", buf.getvalue())
+        self.assertNotIn("SYNTHETIC_PRIVATE_MARKER", buf.getvalue())
+        self.assertIn("HEAD", calls.call_args_list[2].args)
+        self.assertIn("--root", calls.call_args_list[2].args)
+
+    def test_protected_paths_and_summary(self):
+        names = ["AGENTS.md", "app/AGENTS.md", ".github/workflows/a.yml", ".gitignore",
+                 "app/.gitignore", "tests/data/.gitattributes",
+                 ".agents/skills/aicr/SKILL.md", "tests/ci_checks.py", "tests/ci_link_baseline.toml",
+                 "tests/offline_guard.py", "tests/offline_checks.json", "tests/run_offline_checks.py",
+                 "requirements-ci.lock.txt", ".githooks/pre-commit.sh"]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "summary.md"
+            with patch.dict(os.environ, GITHUB_STEP_SUMMARY=str(path)), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(ci_policy.protected(["docs/index.md"]), 0)
+                self.assertFalse(path.exists())
+                self.assertEqual(ci_policy.protected([*names, "another.py", "tests/ci_<bad>.py"]), 0)
+            summary = path.read_text(encoding="utf8")
+        self.assertIn("🔴 P0", summary)
+        self.assertNotIn("<bad>", summary)
+        self.assertNotIn("another.py", summary)
+        for name in names:
+            self.assertIn(name, summary)
+
+    def test_links_use_tracked_targets_and_bound_historical_counts(self):
+        docs = {
+            "docs/说明.md": "[a](../app/名%20称.py?q=1#x) ![b](img.png) [c](../app/) [d](#anchor)\n"
+                          "[e](https://example.org) [f][ref] [g](gone.md)\n\n[ref]: gone.md\n"
+                          "\n~~~\n[example](unused)\n~~~\n",
+            "README.md": "[bad](../outside.md)",
+            "app/AGENTS.md": "[x](../docs/说明.md)",
+        }
+        files = set(docs) | {"app/名 称.py", "docs/img.png"}
+        total, missing = ci_static.missing_links(files, docs.__getitem__)
+        self.assertEqual(total, 7)
+        self.assertEqual(len(list(ci_static.link_errors(missing, {}))), 3)
+        key, = missing["docs/说明.md"]
+        allowed = {"docs/说明.md": {key: 1}}
+        self.assertEqual(len(list(ci_static.link_errors(missing, allowed))), 2)
+        docs["docs/说明.md"] = "[x](other.md)"
+        _, changed = ci_static.missing_links(files, docs.__getitem__)
+        self.assertEqual(len(list(ci_static.link_errors(changed, allowed))), 2)
+
+    def test_ruff_only_new_rows_and_no_source(self):
+        diff = (b"diff --git a/a.py b/a.py\n@@ -5 +5,2 @@\n+value\n+other\n"
+                b"@@ -9,2 +10,0 @@\n-removed\n"
+                b"diff --git a/b.py b/b.py\n@@ -1 +1 @@\n+added\n")
+        self.assertEqual(ci_static.added_lines(["a.py", "b.py"], diff),
+                         {"a.py": [range(5, 7)], "b.py": [range(1, 2)]})
+        with self.assertRaises(ValueError):
+            ci_static.added_lines(["a.py"], diff)
+        for row, expected in ((4, 0), (5, 1), (6, 1), (7, 0)):
+            data = [{"filename": str(Path.cwd() / "a.py"), "code": "F821",
+                     "location": {"row": row}, "message": "SYNTHETIC_PRIVATE_MARKER"}]
+            proc = subprocess.CompletedProcess([], 1, json.dumps(data).encode(), b"")
+            buf = io.StringIO()
+            with patch.object(ci_git, "git", side_effect=[b"a.py\0b.py\0", diff]), \
+                    patch.object(subprocess, "run", return_value=proc), contextlib.redirect_stdout(buf):
+                self.assertEqual(ci_static.lint("base"), expected)
+            self.assertNotIn("SYNTHETIC_PRIVATE_MARKER", buf.getvalue())
+
+    def test_dependency_profiles_warn_without_mutating(self):
+        expected = ci_static.pins("# locks\nMy_pkg==2.0\nb==1.0+cu128\nc==3\n")
+        self.assertEqual(ci_static.drift(expected, {"my-pkg": "2.0", "b": "1.0", "extra": "1"}),
+                         {"b": "different", "c": "missing"})
+        for text in ("", "a>=2", "a_b==1\na-b==1"):
+            with self.assertRaises(ValueError):
+                ci_static.pins(text)
+        with patch.object(Path, "read_text", side_effect=["x==1", "x==2"]), \
+                patch.object(ci_static.metadata, "distributions", return_value=[]), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(ci_static.deps("cuda"), 0)
+        self.assertIn("::warning::", out.getvalue())
 
 
 if __name__ == "__main__":

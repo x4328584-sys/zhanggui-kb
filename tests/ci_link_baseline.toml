@@ -1,0 +1,286 @@
+# 8529dda · 174 条历史相对链接。按引用文件、规范化目标的 SHA-256 前 24 位和次数限定。
+
+["docs/199_版本发布故障恢复验收.md"]
+67bd8417f29967370159c1a4 = 1
+
+["docs/208_main_graph_真实全流程验收.md"]
+1a792ad40ea40af4f1a4bb6a = 1
+616f2efcafb8f363ea4378d4 = 1
+b635140c4d6078c3753a3922 = 1
+f5e404e2a22291a1ad524493 = 1
+
+["docs/321_检索Web本次验收结果.md"]
+296cd373970e269b58bbf555 = 1
+4961e0178c10642850259030 = 1
+5abfee0a25b720bad5c65daa = 1
+
+["docs/414_Rerank三阶段实现与验收.md"]
+0b56c601470a6d5c02974c81 = 1
+b9a9cfdc134cd9c4249b425b = 1
+
+["docs/421_node_rerank_用户五文档样例测试.md"]
+2d7bf5673613ea5c51e9ed1a = 1
+7bfe394c7c0e9aa68ce1a87c = 1
+9eefac36d48d71e3ce4ac5ad = 1
+cad377dbe73b04a8a56e7a43 = 1
+
+["docs/429_答案输出节点实现与验收.md"]
+61c5292d6ec1d65f040fa881 = 1
+88185fd747551e4acb043ed3 = 1
+
+["docs/471_轻量意图与真实查询全链路验收.md"]
+41f80ed2f77d545a5b24a536 = 1
+60ff5c0886c6d55817ac9766 = 1
+8af8500123c7cc65f7102655 = 1
+
+["docs/AICR-c0dd098/验证说明.md"]
+7e5c59030c94f38bacb72559 = 2
+8f7b270caf039517307b9640 = 1
+d58b9433bb329df6670c6f15 = 1
+d96fa99d27f1359953e88927 = 1
+
+["docs/P26试用与新商品盲测.md"]
+67fb69a6dd583873f3b35def = 1
+9b76cc4019839992d70e54f4 = 1
+b3dbd36980a4fdd1f45ddd3b = 1
+
+["docs/P27本机试用与主图验收.md"]
+730d51662a6f1fd9c9e8f7e4 = 1
+
+["docs/P28回答生成与引用.md"]
+30de62d23d231c6654e39a33 = 1
+d2b0c90750dead5a53181213 = 1
+e590c52b280e87718bf2b453 = 1
+
+["docs/P28手册重排与冻结候选回放.md"]
+57c7583a27c59cbc6f803a16 = 1
+9957fb86087509a440897f88 = 1
+decdef46c7294ab2136c1033 = 1
+
+["docs/P28独立盲测与评分.md"]
+2700d42ad57143d0049bccfc = 1
+
+["docs/P28第一阶段联调与复现.md"]
+51e81d3a4fc1a1a3f21056b4 = 1
+
+["docs/P29合包盲测与分支判定.md"]
+718a95b3dd85792ae57b561f = 1
+8aa4d7d524c3875520411229 = 1
+
+["docs/P29回答单变量实验.md"]
+9f5cdb087a42feb1d11fc3cb = 1
+
+["docs/P29数值与引用核验.md"]
+565d3c41349b452521c49f05 = 1
+
+["docs/P29数值干扰实验.md"]
+75f067c3c9436ad1bdaec64a = 1
+c12b52c1c5529c82ebe2395d = 1
+daea45a8afbd8650008c0dd0 = 1
+f5e392955f06fda934bf2ce7 = 1
+f85001f3f67b96832757e4e1 = 1
+
+["docs/P29未入池七项归因.md"]
+404bb542995817957a166327 = 1
+718a95b3dd85792ae57b561f = 1
+
+["docs/P29检索归因.md"]
+2a6ded79d7a0259e672c5519 = 1
+6e67408a9e11419de5779855 = 1
+f39045600d6b9448055902df = 1
+
+["docs/P29章节重排与七项归因.md"]
+49f7df1de055bb5fd7fc4389 = 1
+63871f6a43271135f04a5be8 = 1
+8aa4d7d524c3875520411229 = 1
+ff1758afa43f1d236142e5cb = 1
+
+["docs/P29等价证据审计.md"]
+0a267c27a601ac49b17bfffd = 1
+66cb8180299cbd676ab4d78e = 1
+69950efda59e0e441cd55754 = 1
+9957fb86087509a440897f88 = 1
+e410fc0cf1b99eb6f5026468 = 1
+
+["docs/P30独立主体盲测实现.md"]
+6e906809f4b9abae82ca82f6 = 1
+
+["docs/P31主体回归方法.md"]
+87f4af19eb9fbce670002f6a = 1
+
+["docs/P32回答固定回放.md"]
+20361a5b40b1310d65fe5272 = 1
+
+["docs/P32多轮推荐与主体确认.md"]
+51c440b28bd6cf079b1de1a1 = 1
+
+["docs/P32编号图与同节表格检索.md"]
+5256532b30125c04b3c08075 = 1
+f0c33953a029450a7d9566c7 = 1
+
+["docs/P32联合回归方法.md"]
+de769ce987ebfa0537935eb4 = 1
+
+["docs/P32需求继承与失效隔离.md"]
+51c440b28bd6cf079b1de1a1 = 1
+
+["docs/P33性能对照方法.md"]
+5697d513ebfcb6fe34629e1c = 1
+77cf326c1bd456ee510578c2 = 1
+fb27bf8417fec1bcd883f153 = 1
+
+["docs/P33按需检索和主体确认.md"]
+fb27bf8417fec1bcd883f153 = 1
+
+["docs/P33正式验收方法.md"]
+5697d513ebfcb6fe34629e1c = 1
+6bcdf905a53e882213e3802c = 1
+dad06fd63dd821cc699ea355 = 1
+
+["docs/P33独立盲测集.md"]
+6f36ba16c2a6f5cbfd8b1d6b = 1
+
+["docs/P34普通会话与发布验收.md"]
+17a16f3a511c3ccdccab5eb1 = 1
+
+["docs/RAG评测集_华为显示器B3-241H.md"]
+4d0e35048cdb4e4ef8eb31f5 = 1
+526fb21779650fbfe5e213c9 = 1
+c5025b77e669d87e3aa6ab70 = 1
+dafc489419513beeaa329cfa = 1
+
+["docs/customer_memory_v2.md"]
+948590bea839bd8e3b07d7d8 = 1
+cb0bb647a46efd9952ccbefc = 1
+
+["docs/二点五阶段主图与显存压测.md"]
+56272f94fba8215c3e7dd8b6 = 1
+651d49fb68afa695cd954c9c = 1
+69624f07fe0bedd1adc9a70c = 1
+dd22c384ce09000f3b7ce2b6 = 1
+
+["docs/二点五阶段召回与主体.md"]
+6b39ff04f5b82f8d8d919586 = 1
+
+["docs/二点五阶段检索与问答验收.md"]
+1a5ba87eea16310ce86160e2 = 1
+3add75cfa378cb74a5a16d69 = 1
+404bb542995817957a166327 = 1
+56272f94fba8215c3e7dd8b6 = 1
+651d49fb68afa695cd954c9c = 1
+6b39ff04f5b82f8d8d919586 = 1
+89b4561ee04cfa3799e725d9 = 1
+b8174fda5a4e95b86e284f59 = 1
+
+["docs/二点五阶段生成与拒答.md"]
+0bbbf781e2a421524fdc3a27 = 1
+8d6dcf6ecdced6a92a74fdab = 1
+fd6dfb08ab032f150fb08880 = 1
+
+["docs/二点五阶段题库与独立验收.md"]
+554eae10c2c4ea74c84f2498 = 1
+b8174fda5a4e95b86e284f59 = 1
+
+["docs/全库规格卡与个性化推荐.md"]
+6c153919b2b6560e952eb7e1 = 1
+8411f49c273593f5310dc419 = 1
+c604daa4922a02d82b90e16d = 1
+
+["docs/共享GPU调度与复测.md"]
+9b76cc4019839992d70e54f4 = 1
+a20ea666f15b7d47f1816034 = 1
+eed442b2fd0da30c864bd8b5 = 1
+
+["docs/同卡并发容量复测.md"]
+5f583a58760e471c99f8d436 = 1
+6c8abb5c84ac9b5a461da65d = 1
+9826e013be192562d4f3f3c9 = 1
+
+["docs/商品目录与在用设备复核.md"]
+42d930d7c49179006a8538db = 1
+795374ae70109d66b8bafd29 = 1
+d7c54f4a98f4bb9bb638606f = 1
+fc4b3d0d93add65b7a19d567 = 1
+
+["docs/客户办公需求与预算.md"]
+b1780b0f29860da0e6b78475 = 1
+
+["docs/并发与商品主体对齐.md"]
+1e8ccf6afe08afd4f9921938 = 1
+4f99007fd270616c41bf5eee = 1
+a329cf03f5052f780bb6c5d5 = 1
+b7624a86f57cc2777400a9f9 = 1
+d57ff3d232b3807ae6dc835c = 1
+
+["docs/手册型号复核与引用来源.md"]
+0aa823912c154d61bd14e144 = 1
+231712045b2e5960ab5822c6 = 1
+439ef123914a0e3dfa0202d4 = 1
+730e9ef22a496da52ea914b3 = 1
+9580a1edb611c415836e780e = 1
+c56be4fdf89208db23675a85 = 1
+cdb38eca7c62454dfb9023f7 = 1
+
+["docs/打印机选购与手册核验.md"]
+bc49bdd7a80d150e4644c47e = 1
+
+["docs/新版同卡GPU联合压测.md"]
+3adf1c42df7ea35bac8fa463 = 1
+4f0c60875fec497bdc9bd216 = 1
+6cf7612305e6e2cf9ac13229 = 1
+795374ae70109d66b8bafd29 = 1
+7cfbb7bd5c5d10dbd1823e65 = 1
+9a42b6b800b103ac6e9ef002 = 1
+d6f8af89785ed5f498a57931 = 1
+e10fe097ec7e100a4f3df221 = 1
+e8a491376685a9600c5e8f43 = 1
+fbbe68394c2193da34f27ad3 = 1
+
+["docs/第一阶段召回调优.md"]
+0be1e8b215c690c0c01bc09c = 1
+9decfe8d0d5ac3fcd341c0f6 = 1
+a3229803e11b206b92a5d203 = 1
+aab85fdd21aed283174b4baf = 1
+acc155d16898aa2d9b964a2a = 1
+
+["docs/第二阶段重排调优.md"]
+0b1f1ea3d4bdb5efa2b74ef2 = 1
+67b730695f5804e9b9e6b31c = 1
+826eaf4623ee67afb7e753bd = 1
+91a1538a57b9c61790863f88 = 1
+99346bbb569a278112e7f67f = 1
+aab85fdd21aed283174b4baf = 1
+ae7c157dca940c51a482c57e = 1
+d95741a93e9fe65ca4a30f3f = 1
+
+["docs/第零阶段检索评测.md"]
+1f7b32ba650e225deb5c6d28 = 1
+5be99c83b66901b7ec821df7 = 1
+67644f716b0e10c59de9c551 = 1
+a3229803e11b206b92a5d203 = 1
+
+["docs/设备指代与跨型号对照.md"]
+01c610eb5ffe0c95079c6054 = 1
+027650c447f3a695abcc3576 = 1
+17d43c9e7f5f0fcc87fa5f74 = 1
+6858f92eec330e417be30c2f = 1
+7191ca3b0726f914490be061 = 1
+7edcda78693b3382591295c1 = 1
+8a6e530c18842b8a8e7bdf93 = 1
+9895085740126b0a767befc2 = 1
+a535e9e2b80216f6c5797d04 = 1
+a63364a23c56ad99ce659b06 = 1
+c9c456e2f7cde3470596d76b = 1
+d120d623c6d42705c5c577fb = 1
+ddd411c94980f432d8308cfb = 1
+ebd73636cf2e1925556dbb8f = 1
+
+["docs/跨型号比较与独立验收V2.md"]
+1624c4d7f9ecd443dd3dc25d = 1
+88d30d588147b6603bab8523 = 1
+a6cc5dc6a05af608b422e17a = 1
+bbcc4ac4787310adc7095db9 = 1
+
+["docs/重排分数复用与对照.md"]
+3cd372588e0c96c4ff0464e1 = 1
+d95741a93e9fe65ca4a30f3f = 1
