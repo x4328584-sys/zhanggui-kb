@@ -14,6 +14,12 @@
 
 `complete_hunks` 接收单文件差异，返回可否纳入审查。没有正文块时只接受完整的普通文件可执行位切换，或由模式行、索引行确认的空文件新增和删除。空对象按 Git 的 SHA-1 或 SHA-256 对象编号检查，缩写只核对可见前缀。只有模式行、非空文件正文缺失或混有未完成的元数据时，摘要增加 `omitted.incomplete_patch` 并限制本机处理，不打印正文。仅有此类片段时为「未审查」且不派发，有其他完整文件并获得独立结果时为「部分审查」。纯权限变化后若整个内容索引和正文都已丢失，单靠补丁无法与真实权限变更区分。
 
+### 区分文本与二进制声明
+
+`parse_git` 只将独占一行且没有差异前缀的 `GIT binary patch` 和 `Binary files … differ` 视为 Git 二进制声明。相同字样出现在新增、删除、上下文行、函数名或文件名时，文本仍须通过原有路径、编码、块计数和脱敏检查。真实二进制段只登记遗漏原因和数量，不输出内容。混合补丁即使收到独立结论也只能算部分审查。
+
+运行 `.venv/Scripts/python.exe -X utf8 tests/run_offline_checks.py --only check_aicr.py`，核查普通文本、两种二进制声明和截断补丁。历史回归可用 `git diff --name-only 41df234 c0dd098` 与同范围的准备结果对照，20 个文本文件都应纳入。
+
 ## 无 Git 的双目录流程
 
 1. 在受控本地副本中先核对待审范围，不含客户资料、真实凭据及其他受限材料。执行 `.venv/Scripts/python.exe -X utf8 .agents/skills/aicr/scripts/prepare.py --save-snapshot ..\review-before`，目标必须为项目树外的新目录。已有可信改前备份也可使用。

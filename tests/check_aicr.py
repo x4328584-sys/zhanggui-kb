@@ -178,6 +178,33 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual(packet.status(reviewed=True), "已审查")
             self.assertEqual(list(packet.patches), ["app/a.py"])
 
+    def test_binary_words_in_source_are_text_only_structural_markers_skip(self):
+        path = self.home / "mixed.patch"
+        code = change("app/parser.py", "GIT binary patch", "Binary files a/x and b/x differ")
+        context = ("diff --git a/app/notes.md b/app/notes.md\n"
+                   "--- a/app/notes.md\n+++ b/app/notes.md\n"
+                   "@@ -1,2 +1,2 @@ def parse_git():\n GIT binary patch\n-a\n+b\n")
+        literal = change("app/check.py", "a", 'if "GIT binary patch" in section:')
+        text = code + context + literal
+        path.write_text(text, encoding="utf8")
+        packet = review.prepare(self.root, patch=path)
+        self.assertEqual("".join(packet.patches.values()), text)
+        self.assertFalse(packet.omitted)
+        self.assertEqual(packet.status(True), "已审查")
+
+        header = "diff --git a/app/blob.py b/app/blob.py\nindex 1234567..9876543 100644\n"
+        for marker in ("GIT binary patch\nliteral 1\nIcmZPo000310RR91\n",
+                       "Binary files a/app/blob.py and b/app/blob.py differ\n"):
+            with self.subTest(marker=marker.splitlines()[0]):
+                path.write_text(header + marker + text, encoding="utf8")
+                partial = review.prepare(self.root, patch=path)
+                self.assertEqual(partial.omitted, {"binary": 1})
+                self.assertEqual(partial.patches, packet.patches)
+                self.assertTrue(partial.local_only)
+                self.assertEqual(partial.status(True), "部分审查")
+                path.write_text(header + marker, encoding="utf8")
+                self.assertEqual(review.prepare(self.root, patch=path).status(True), "未审查")
+
     def test_worktree_and_staged(self):
         self.file("untracked.py", "pass\n")
         diff = change("kb/import_process/input.py", "1", "2")

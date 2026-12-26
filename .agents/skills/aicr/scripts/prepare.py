@@ -289,6 +289,10 @@ def complete_hunks(section):
             or sha256(empty).hexdigest().startswith(blob))
 
 
+# Git 的二进制声明独占一行。文本块中的增删和上下文行带有 +、- 或空格前缀。
+BINARY_HEADER = re.compile(r"^(?:GIT binary patch|Binary files .+ differ)\r?$", re.MULTILINE)
+
+
 def parse_git(packet, patch):
     if not patch:
         return
@@ -300,7 +304,7 @@ def parse_git(packet, patch):
         match = re.fullmatch(r"a/(.+) b/\1", header)
         if not match or not allowed(match[1]):
             packet.skip("filtered")
-        elif "GIT binary patch" in section or "\nBinary files " in section or "\ufffd" in section:
+        elif BINARY_HEADER.search(section) or "\ufffd" in section:
             packet.skip("binary")
         elif not complete_hunks(section):
             packet.skip("incomplete_patch")
