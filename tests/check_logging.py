@@ -1,5 +1,6 @@
 """真实工作流日志检查；外部服务仅注入错误，不调用付费 API。"""
 
+import asyncio
 import logging
 from contextlib import ExitStack
 from pathlib import Path
@@ -12,7 +13,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from workflow import run_initial_nodes
-from workflow_logging import configure_logging, logger
+from workflow_logging import _run_id, configure_logging, log_async_step, logger
 from kb.import_process.node_document_split import SplitConfig
 
 
@@ -78,6 +79,40 @@ with tempfile.TemporaryDirectory(prefix="zhanggui_logging_") as temporary, ExitS
         check.assertIn("[run_initial_nodes] " + ("完成" if expected_code == 0 else "失败"), cli_text)
         check.assertNotIn(b"Traceback", process.stderr)
     passed.append("真实命令行成功/失败均落日志/退出码不变")
+
+    async def cancel_in_flight():
+        entered = asyncio.Event()
+
+        @log_async_step
+        async def waiting_node():
+            entered.set()
+            await asyncio.Event().wait()
+
+        async def invoke():
+            previous = _run_id.get()
+            try:
+                await waiting_node()
+            finally:
+                check.assertEqual(_run_id.get(), previous)
+
+        task = asyncio.create_task(invoke())
+        await entered.wait()
+        task.cancel("private-cancel-detail")
+        with check.assertRaises(asyncio.CancelledError) as raised:
+            await task
+        check.assertEqual(raised.exception.args, ("private-cancel-detail",))
+        check.assertTrue(task.cancelled())
+
+    cancelled = configure_logging(root, "INFO", root / "cancel.log")
+    asyncio.run(cancel_in_flight())
+    text = cancelled.read_text(encoding="utf-8")
+    check.assertEqual(text.count("[waiting_node]"), 2)
+    check.assertEqual(text.count("[waiting_node] 开始"), 1)
+    check.assertRegex(text, r"INFO .*?\[waiting_node\] 取消 \| 耗时=\d+\.\d+s")
+    check.assertNotIn("private-cancel-detail", text)
+    check.assertNotIn("ERROR", text)
+    check.assertEqual(len(set(re.findall(r"run=([0-9a-f]{12})", text))), 1)
+    passed.append("异步取消/单一终态与耗时/取消原因不落日志/运行编号恢复")
     for handler in list(logger.handlers):
         logger.removeHandler(handler)
         handler.close()

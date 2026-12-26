@@ -1,5 +1,6 @@
 """项目日志：独立日志文件、运行编号、节点耗时，不输出业务正文或凭据。"""
 
+import asyncio
 from contextvars import ContextVar
 from datetime import datetime
 from functools import wraps
@@ -83,6 +84,9 @@ def log_async_step(function):
         logger.info("[%s] 开始", name)
         try:
             result = await function(*args, **kwargs)
+        except asyncio.CancelledError:
+            logger.info("[%s] 取消 | 耗时=%.2fs", name, time.perf_counter() - started)
+            raise
         except Exception as exc:
             frames = traceback.extract_tb(exc.__traceback__)
             locations = " -> ".join(f"{Path(frame.filename).name}:{frame.lineno}:{frame.name}" for frame in frames)
