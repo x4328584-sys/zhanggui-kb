@@ -1,6 +1,8 @@
 """单机 MongoDB 可靠投递。业务文档带发件箱，任务可重复领取，副作用按源版本幂等。"""
 import hashlib
+from pathlib import Path
 import time
+import traceback
 from uuid import uuid4
 
 from pymongo import ReturnDocument
@@ -11,6 +13,16 @@ from workflow_logging import logger
 
 def identity(*parts):
     return hashlib.sha256("\0".join(map(str, parts)).encode()).hexdigest()
+
+
+def operation_label(job):
+    operation = job.get("operation")
+    return operation if operation in ("extract", "retain", "delete") else "unknown"
+
+
+def error_location(error):
+    frames = traceback.extract_tb(error.__traceback__, limit=-1)
+    return f"{Path(frames[0].filename).name}:{frames[0].lineno}" if frames else "-"
 
 
 def event(scope, operation, target, *, version=None):
@@ -63,16 +75,22 @@ class Queue:
             {"$set": {"status": "running", "token": uuid4().hex, "ready": now + lease},
              "$inc": {"attempts": 1}}, sort=[("ready", 1)], return_document=ReturnDocument.AFTER)
 
-    def finish(self, job, error=None):
+    def finish(self, job, error=None, *, elapsed=None):
         state = {"status": "done", "ready": 0}
-        if error:
+        if error is not None:
             state = {"status": "pending" if job["attempts"] < 8 else "failed",
                      "ready": time.time() + min(300, 2 ** job["attempts"]),
                      "error_type": type(error).__name__}
-            logger.warning("[memory.task] 操作=%s | 尝试=%d | 异常=%s",
-                           job["operation"], job["attempts"], state["error_type"])
-        return self.tasks.update_one({"_id": job["_id"], "token": job["token"], "status": "running"},
-                                     {"$set": state, "$unset": {"token": ""}}).matched_count
+        matched = self.tasks.update_one(
+            {"_id": job["_id"], "token": job["token"], "status": "running"},
+            {"$set": state, "$unset": {"token": ""}}).matched_count
+        # 仅记录本次领取实际写入的结果，过期回执不能宣告最终失败。
+        if matched and error is not None:
+            log = logger.error if state["status"] == "failed" else logger.warning
+            log("[memory.task] 状态=%s | 操作=%s | 尝试=%d | 处理耗时=%s | 异常=%s | 位置=%s",
+                state["status"], operation_label(job), job["attempts"],
+                f"{elapsed:.2f}s" if elapsed is not None else "-", state["error_type"], error_location(error))
+        return matched
 
     def retry_failed(self, scope):
         return self.tasks.update_many({"scope": scope, "status": "failed"},

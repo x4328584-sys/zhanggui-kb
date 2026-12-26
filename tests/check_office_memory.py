@@ -1,12 +1,15 @@
-"""无外部调用的办公需求、预算、更正、会话回顾和设备指代回归。"""
+"""无外部调用的办公需求、预算、更正、会话回顾、设备指代和后台投递回归。"""
+import asyncio
+import logging
 import time
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
 import mongomock
 from app.customer_memory import facts, lookup, review
+from app.customer_memory.queue import event
 from app.customer_memory.store import Conflict, Store
 from app.customer_memory.turn import handle
 from app.customer_memory.worker import Worker
@@ -14,6 +17,118 @@ from app.query_process.dialogue.subjects import choose
 
 OWNER = "c"*64
 OTHER = "d"*64
+
+
+class Delivery(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.store = Store(mongomock.MongoClient().db.history)
+        self.worker = Worker(self.store, None)
+        self.ticket = event(OWNER, "delete", "private-target")
+        self.store.enqueue(self.ticket)
+
+    def claim(self, attempt):
+        self.store.tasks.update_one({"_id": self.ticket["_id"]},
+                                    {"$set": {"ready": 0, "attempts": attempt - 1}})
+        return self.store.claim()
+
+    def test_only_current_attempt_reports_failure(self):
+        for attempt, status, level in ((1, "pending", logging.WARNING),
+                                       (7, "pending", logging.WARNING),
+                                       (8, "failed", logging.ERROR)):
+            job = self.claim(attempt)
+            with self.assertLogs("zhanggui", level="INFO") as logs:
+                try:
+                    raise RuntimeError("private-retry-detail")
+                except RuntimeError as error:
+                    self.assertEqual(self.store.finish(job, error), 1)
+            self.assertEqual([r.levelno for r in logs.records], [level])
+            message = logs.records[0].getMessage()
+            self.assertIn("RuntimeError", message)
+            self.assertRegex(message, r"位置=check_office_memory.py:\d+")
+            self.assertNotIn("private-", message)
+            self.assertNotIn(OWNER, message)
+            row = self.store.tasks.find_one({"_id": job["_id"]})
+            self.assertEqual((row["status"], row["attempts"]), (status, attempt))
+            self.assertNotIn("token", row)
+            with self.assertNoLogs("zhanggui", level="ERROR"):
+                self.assertFalse(self.store.finish(job, RuntimeError()))
+
+    async def test_slow_receipt_error_or_cancellation_keeps_lease(self):
+        loop = asyncio.get_running_loop()
+        for outcome in ("error", "cancel"):
+            job = self.claim(1)
+            timer = Mock()
+
+            async def write_receipt(function, *args, **kwargs):
+                self.assertEqual(function, self.store.finish)
+                timer.call_args.args[1]()
+                if outcome == "cancel":
+                    raise asyncio.CancelledError("private-cancel-detail")
+                raise OSError("private-receipt-detail")
+
+            with patch.object(loop, "call_later", timer), \
+                 patch.object(self.worker, "process", AsyncMock()), \
+                 patch.object(asyncio, "to_thread", write_receipt), \
+                 self.assertLogs("zhanggui", level="INFO") as logs:
+                if outcome == "cancel":
+                    with self.assertRaises(asyncio.CancelledError):
+                        await self.worker.run_job(job)
+                else:
+                    self.assertFalse(await self.worker.run_job(job))
+            timer.return_value.cancel.assert_called_once_with()
+            messages = [r.getMessage() for r in logs.records]
+            self.assertIn("写入回执中", messages[-2])
+            self.assertIn("回执", messages[-1])
+            self.assertIn("耗时=", messages[-1])
+            self.assertNotIn("private-", str(messages))
+            self.assertNotIn("完成", str(messages))
+            self.assertNotIn("failed", str(messages))
+            if outcome == "error":
+                self.assertIn("OSError", messages[-1])
+                self.assertRegex(messages[-1], r"位置=check_office_memory.py:\d+")
+            self.assertEqual(self.store.tasks.find_one({"_id": job["_id"]})["status"], "running")
+
+    async def test_periodic_progress_stops_on_each_exit(self):
+        loop = asyncio.get_running_loop()
+        for outcome in ("success", "error", "cancel"):
+            job = self.claim(1)
+            timers = []
+
+            def schedule(delay, callback):
+                self.assertGreater(delay, 0)
+                self.assertLess(delay, 140)
+                handle = Mock()
+                timers.append((callback, handle))
+                return handle
+
+            async def slow(_):
+                for tick in range(2):
+                    timers[tick][0]()
+                if outcome == "error":
+                    raise TimeoutError("private-timeout-detail")
+                if outcome == "cancel":
+                    raise asyncio.CancelledError("private-cancel-detail")
+
+            with patch.object(loop, "call_later", side_effect=schedule), \
+                 patch.object(self.worker, "process", slow), \
+                 self.assertLogs("zhanggui", level="INFO") as logs:
+                if outcome == "cancel":
+                    with self.assertRaises(asyncio.CancelledError):
+                        await self.worker.run_job(job)
+                else:
+                    await self.worker.run_job(job)
+            self.assertEqual(len(timers), 3)
+            timers[-1][1].cancel.assert_called_once_with()
+            messages = [r.getMessage() for r in logs.records]
+            self.assertEqual(sum("处理中" in line for line in messages), 2)
+            self.assertIn("耗时=", messages[-1])
+            self.assertNotIn("private-", str(messages))
+            self.assertNotIn(OWNER, str(messages))
+            row = self.store.tasks.find_one({"_id": job["_id"]})
+            self.assertEqual(row["status"], {"success":"done", "error":"pending", "cancel":"running"}[outcome])
+            self.assertEqual(self.store.tasks.count_documents({}), 1)
+            if outcome == "success":
+                self.store.tasks.update_one({"_id": job["_id"]}, {"$set": {"status":"pending"}})
 
 
 class Office(unittest.IsolatedAsyncioTestCase):
